@@ -1,6 +1,6 @@
 import UIKit
 import XCTest
-@testable import PoText
+@testable import TextKitReference
 
 final class PoTextPerformanceTests: XCTestCase {
 

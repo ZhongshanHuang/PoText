@@ -22,7 +22,7 @@ class UnderlineViewController: ExampleBaseViewController {
         let text = makeText()
         
         let label = PoLabel(text, frame: CGRect(x: 0, y: 0, width: view.frame.width - 20, height: 0))
-            .lines(0)
+            .lineLimit(nil)
         label.sizeToFit()
         label.center = view.center
         view.addSubview(label)
@@ -32,18 +32,17 @@ class UnderlineViewController: ExampleBaseViewController {
         let text = makeText()
                 
         let label = PoLabel(text, frame: CGRect(x: 0, y: 0, width: view.frame.width - 20, height: 0))
-            .lines(0)
+            .lineLimit(nil)
         label.sizeToFit()
         label.center = view.center
         view.addSubview(label)
     }
 
-    private func makeText() -> NSAttributedString {
+    private func makeText() -> PoText {
         PoText("Underline")
             .foregroundColor(.black)
             .font(.systemFont(ofSize: 34))
             .underline(.single, color: .red)
-            .attributedString
     }
 
 }

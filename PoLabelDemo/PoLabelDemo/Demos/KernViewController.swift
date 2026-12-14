@@ -22,7 +22,7 @@ class KernViewController: ExampleBaseViewController {
         let text = makeText()
         
         let label = PoLabel(text, frame: CGRect(x: 0, y: 0, width: view.frame.width - 20, height: 0))
-            .lines(0)
+            .lineLimit(nil)
         label.sizeToFit()
         label.center = view.center
         view.addSubview(label)
@@ -32,14 +32,14 @@ class KernViewController: ExampleBaseViewController {
         let text = makeText()
         
         let label = PoLabel(text, frame: CGRect(x: 0, y: 0, width: view.frame.width - 20, height: 0))
-            .lines(0)
+            .lineLimit(nil)
         label.sizeToFit()
         label.center = view.center
         view.addSubview(label)
     }
 
-    private func makeText() -> NSAttributedString {
-        NSAttributedString(style: PoTextStyle(font: .systemFont(ofSize: 30))) {
+    private func makeText() -> PoText {
+        PoText(style: PoText.Style(font: .system(size: 30))) {
             PoText("Typography Kern -2").kern(-2)
             padding
             PoText("Typography Kern 0").kern(0)

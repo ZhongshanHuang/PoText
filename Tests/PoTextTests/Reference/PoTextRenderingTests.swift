@@ -1,6 +1,6 @@
 import Testing
 import UIKit
-@testable import PoText
+@testable import TextKitReference
 
 private let renderSize = CGSize(width: 100, height: 40)
 

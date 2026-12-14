@@ -1,6 +1,6 @@
 import Testing
 import UIKit
-@testable import PoText
+@testable import TextKitReference
 
 @Test
 func paragraphTransformsKeepReusableTextUnchanged() {

@@ -1,126 +1,90 @@
 # PoText
 
-Attributed label based on TextKit, with a Swift result-builder API that keeps
-Foundation's `NSAttributedString` as the output type.
+PoText builds rich text in Swift, lays it out with Core Text and displays it in UIKit.
+The package requires Swift 6.2 and iOS 15 or later. The public API has changed.
+See [Rendering](Docs/Rendering.md) for ownership, range semantics, limits and tests.
 
-Requires iOS 15 or later.
-
-See [rendering architecture](Docs/Rendering.md) for concurrency ownership,
-measurement reuse, attachment sizing, and feature1 performance comparisons.
-
-## API Style
-
-Use the named initializers when creating a label and configure it with UIKit
-property names when that reads better for your code:
+## Compose text
 
 ```swift
-let label = PoLabel(text: "Hello")
-    .numberOfLines(0)
-    .textAlignment(.center)
-    .textContainerInsets(.init(top: 4, left: 8, bottom: 4, right: 8))
-```
+import PoText
+import UIKit
 
-For several UIKit-style changes, `configure` coalesces rendering and
-intrinsic-size invalidation into one update:
+let article = PoText(style: .body.lineSpacing(5)) {
+    "Welcome to "
+    PoText("PoText").font(.headline).foregroundColor(.systemBlue)
+    ". Read the "
+    PoText("guide").underline().action("guide")
+    " for more examples."
+}
 
-```swift
-let label = PoLabel().configure { label in
-    label.text = "Hello"
-    label.numberOfLines = 0
-    label.textAlignment = .center
+let label = PoLabel(article).lineLimit(2)
+label.onTap("guide") { event in
+    print(event.selectedString)
 }
 ```
 
-Use `PoText` for text fragments, `PoTextStyle` for reusable styles, and
-`PoLabel` for display. UIKit property names are the preferred configuration
-spelling; the shorter aliases remain available for compatibility.
+A builder produces a `PoText` value. It accepts strings, optional fragments,
+conditional branches, loops and Foundation rich text. Local properties override
+defaults individually. A modifier applied after construction updates all runs.
+Adjacent plain strings never inherit actions from a previous fragment.
 
-`PoText` and `PoAttributeContainer` are value types. Styling or appending a
-value returns a new value, so a reusable base fragment can safely be shared:
-
-```swift
-let emphasis = PoTextStyle.body.foregroundColor(.systemRed)
-let text = PoText(string: "Important", style: emphasis)
-```
-
-Common dynamic-type styles are available as `PoTextStyle.body`,
-`PoTextStyle.headline`, and `PoTextStyle.caption`.
-
-## Quick Start
+## Truncate and expand
 
 ```swift
-let bodyStyle = PoTextStyle(font: .systemFont(ofSize: 16), color: .label)
-
-let label = PoLabel(style: bodyStyle) {
-    "Hello "
-    PoText("PoText")
-        .foregroundColor(.systemRed)
-        .font(.boldSystemFont(ofSize: 18))
-    "!"
+let more = PoText {
+    "… "
+    PoText("more").foregroundColor(.systemBlue).action("expand")
 }
-.numberOfLines(0)
-.textAlignment(.center)
+label.configuration.truncation = .tail(more)
+label.onTap("expand") { $0.label.lineLimit = nil }
 ```
 
-`style:` and `attributeContainer:` are applied as base attributes. Local
-attributes keep priority by default.
-Use `mergePolicy: .overrideLocal` when the base style should replace local attributes.
-Existing code that relied on `attributeContainer:` overriding local attributes
-should explicitly pass `.overrideLocal`.
+Labels default to one line. Use `nil` for unlimited lines. Head, middle and tail
+truncation accept custom text. A hit on a token has origin `.token` and its range
+is relative to the token. A visible suffix retains the original source offsets.
+Register callbacks on the main actor. Use `event.label` or weak captures to
+avoid retaining the label in a callback.
 
-The builder also accepts `String`, `Substring`, optional text fragments,
-`NSAttributedString`, and Swift's native `AttributedString` directly. Use
-`swiftAttributedString` when a Foundation value needs to cross into Swift's
-native attributed-string APIs.
-
-For typed custom attributes, conform a key to `PoAttributedStringKey`:
+## Measure and precompute
 
 ```swift
-struct BadgeKey: PoAttributedStringKey {
-    typealias Value = String
-    static let name = NSAttributedString.Key("Badge")
-}
+let container = TextContainer(width: 280, lineLimit: 3)
+let environment = TextEnvironment(traits: label.traitCollection)
+let size = TextLayoutEngine().measure(article, in: container, environment: environment)
 
-var attributes = PoAttributeContainer()
-attributes[BadgeKey.self] = "new"
-let text = NSAttributedString(attributeContainer: attributes) { "Inbox" }
+let layout = try await PoText.layout(article, in: container, environment: environment)
+label.display(layout)
+let rects = layout.rects(for: 0..<7)
+let image = try await layout.render()
 ```
 
-## Highlights
+The synchronous engine also offers `layout(_:in:environment:)`. Standalone
+rendering includes image attachments. UIKit controls are hosted only by a view.
+Pass the destination trait collection when precomputing from a worker.
 
-Appending a plain `String` preserves visual styling but clears inherited
-actions, links, attachments, and backed strings from the appended range.
-Assigning `PoLabel.text` also clears these attributes, including when the new
-string equals the previous text.
-
-```swift
-let text = NSAttributedString {
-    "Tap "
-    PoText.link("here") { context in
-        print(context.selectedString ?? "")
-    }
-}
-```
-
-## Attachments
-
-```swift
-let imageText = NSAttributedString {
-    "Icon "
-    PoText.attachment(UIImage(named: "icon")!, size: CGSize(width: 16, height: 16))
-}
-```
-
-Fit native controls before creating their attachments, and omit `size:` to
-reserve their current bounds. Control dimensions can change between iOS versions;
-a historical fixed size may reserve less space than the control actually uses.
+## Attach controls
 
 ```swift
 let toggle = UISwitch()
 toggle.sizeToFit()
-let controlText = PoText.attachment(toggle, alignToFont: .systemFont(ofSize: 16))
+let settings = PoLabel {
+    "Notifications "
+    PoText.attachment(id: "toggle", size: toggle.bounds.size)
+}
+settings.registerAttachment("toggle") { toggle }
 ```
 
-The older global `PoLink`, `PoAttachment`, and `PoTag` functions remain
-available for source compatibility and are deprecated in favor of the
-corresponding `PoText` factory methods.
+For repeated occurrences, return a fresh view from the factory each time.
+Use `registerLayer` for CALayer and `PoText.attachment(image)` for a UIImage.
+
+## Interoperate
+
+Use `PoText(nsAttributedString)` or `PoText(attributedString)` to import.
+Export using `text.nsAttributedString` or `text.attributedString`.
+The bridge copies supported font, color, paragraph, stroke, shadow, decoration
+and attachment values. A Foundation link becomes an action ID that the app
+can bind. The bridge drops unknown attributes and never imports callbacks.
+Swift AttributedString conversion can drop PoText-specific keys.
+
+Open `PoLabelDemo/PoLabelDemo.xcodeproj` to try the updated examples.

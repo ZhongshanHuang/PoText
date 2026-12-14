@@ -23,7 +23,7 @@ class ForegroundBorderViewController: ExampleBaseViewController {
         let text = makeText()
         
         let label = PoLabel(text)
-            .lines(0)
+            .lineLimit(nil)
             .alignment(.center)
             .verticalAlignment(.center)
         label.frame = view.bounds
@@ -34,14 +34,14 @@ class ForegroundBorderViewController: ExampleBaseViewController {
         let text = makeText()
         
         let label = PoLabel(text)
-            .lines(0)
+            .lineLimit(nil)
             .alignment(.center)
             .verticalAlignment(.center)
         label.frame = view.bounds
         view.addSubview(label)
     }
 
-    private func makeText() -> NSAttributedString {
+    private func makeText() -> PoText {
         let examples: [(text: String, lineStyle: TextLineStyle, lineWidth: CGFloat, color: UIColor)] = [
             ("Single", .single, 2, UIColor(hex: "#fa3f39")),
             ("Double", .double, 1, UIColor(hex: "#f48f25")),
@@ -52,7 +52,7 @@ class ForegroundBorderViewController: ExampleBaseViewController {
             ("Single&PatternCircleDot", [.single, .patternCircleDot], 3, UIColor(hex: "#c171d8"))
         ]
 
-        return NSAttributedString(style: PoTextStyle(font: .systemFont(ofSize: 30))) {
+        return PoText(style: PoText.Style(font: .system(size: 30))) {
             for (index, example) in examples.enumerated() {
                 PoText(example.text)
                     .foregroundColor(example.color)

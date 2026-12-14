@@ -22,12 +22,33 @@ final class PoLabelDemoUITests: XCTestCase {
         // Put teardown code here. This method is called after the invocation of each test method in the class.
     }
 
-    func testExample() throws {
-        // UI tests must launch the application that they test.
+    @MainActor
+    func testExpandCustomToken() {
         let app = XCUIApplication()
         app.launch()
+        app.cells["customTailTruncationToken"].tap()
+        let label = app.descendants(matching: .any)["example-Custom tail"].firstMatch
+        XCTAssertTrue(label.waitForExistence(timeout: 5))
+        let collapsed = NSPredicate(format: "label ENDSWITH 'more'")
+        expectation(for: collapsed, evaluatedWith: label)
+        waitForExpectations(timeout: 4)
+        let originalHeight = label.frame.height
+        label.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        expectation(for: NSPredicate(format: "label ENDSWITH 'END'"), evaluatedWith: label)
+        waitForExpectations(timeout: 4)
+        XCTAssertGreaterThan(label.frame.height, originalHeight)
+    }
 
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
+    @MainActor
+    func testAttachmentCanToggle() {
+        let app = XCUIApplication()
+        app.launch()
+        app.cells["attachment"].tap()
+        let toggle = app.switches.firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 4))
+        let before = toggle.value as? String
+        toggle.tap()
+        XCTAssertNotEqual(toggle.value as? String, before)
     }
 
     func testLaunchPerformance() throws {

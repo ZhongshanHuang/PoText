@@ -16,120 +16,60 @@ class AttachmentViewController: ExampleBaseViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         
-        // Do any additional setup after loading the view.
-        version2()
-    }
-    
-    private func version1() {
-        let font = UIFont.systemFont(ofSize: 16)
-        let text = makeText(font: font)
-        
-        label = PoLabel(text)
-            .asyncDisplay(false)
-            .lines(0)
-            .verticalAlignment(.top)
-        label.size = CGSize(width: 300, height: 260)
-        label.center = view.center
-        addSeeMoreButton()
-        view.addSubview(label)
-        
-        label.layer.borderWidth = 0.5
-        label.layer.borderColor = UIColor(red: 0, green: 0.436, blue: 1, alpha: 1).cgColor
-        
-        let dot = newDotView()
-        dot.center = CGPoint(x: label.width, y: label.height)
-        dot.autoresizingMask = [.flexibleLeftMargin, .flexibleTopMargin]
-        label.addSubview(dot)
-        
-        let gesture = GestureRecognizer()
-        gesture.action = { [weak self] (gesture, state) in
-            guard let self = self else { return }
-            if state != .moved { return }
-            let width = gesture.currentPoint.x
-            let height = gesture.currentPoint.y
-            self.label.width = width < 30 ? 30 : width
-            self.label.height = height < 30 ? 30 : height
+        let toggle = makeSwitch()
+        let images = ["001@2x", "022@2x", "019@2x", "056@2x", "085@2x"].compactMap { name -> UIImage? in
+            guard let path = Bundle.main.path(forResource: name, ofType: "gif") else { return nil }
+            return UIImage(contentsOfFile: path)
         }
-        gesture.delegate = self
-        label.addGestureRecognizer(gesture)
-    }
-    
-    private func version2() {
-        let font = UIFont.systemFont(ofSize: 16)
-        let text = makeText(font: font)
-                        
-        label = PoLabel(text)
-            .asyncDisplay(false)
-            .lines(0)
-            .verticalAlignment(.top)
-        label.size = CGSize(width: 300, height: 260)
-        label.center = view.center
-        addSeeMoreButton()
-        view.addSubview(label)
-        
-        label.layer.borderWidth = 0.5
-        label.layer.borderColor = UIColor(red: 0, green: 0.436, blue: 1, alpha: 1).cgColor
-        
-        let dot = newDotView()
-        dot.center = CGPoint(x: label.width, y: label.height)
-        dot.autoresizingMask = [.flexibleLeftMargin, .flexibleTopMargin]
-        label.addSubview(dot)
-        
-        let gesture = GestureRecognizer()
-        gesture.action = { [weak self] (gesture, state) in
-            guard let self = self else { return }
-            if state != .moved { return }
-            let width = gesture.currentPoint.x
-            let height = gesture.currentPoint.y
-            self.label.width = width < 30 ? 30 : width
-            self.label.height = height < 30 ? 30 : height
-        }
-        gesture.delegate = self
-        label.addGestureRecognizer(gesture)
-    }
-    
-    private func addSeeMoreButton() {
-        let text = NSAttributedString(style: PoTextStyle(font: self.label.font)) {
-            PoText("\u{2026}")
-                .foregroundColor(.black)
-            PoText("more")
-                .foregroundColor(UIColor(red: 0, green: 0.449, blue: 1, alpha: 1))
-                .onTap(highlightForegroundColor: UIColor(red: 0.578, green: 0.79, blue: 1, alpha: 1)) { [weak self] _ in
-                    self?.label.sizeToFit()
-                }
-        }
-
-        let seeMore = PoLabel(text)
-        seeMore.sizeToFit()
-        let truncationToken = PoText.attachment(seeMore, size: seeMore.size, alignToFont: self.label.font, verticalAlignment: .center).attributedString
-        label.tailTruncationToken = truncationToken
-    }
-
-    private func makeText(font: UIFont) -> NSAttributedString {
-        NSAttributedString(style: PoTextStyle(font: font)) {
+        let text = PoText(style: .init(font: .system(size: 16))) {
             "This is UIImage attachment:"
-            PoText.attachment(UIImage(named: "dribbble64_imageio")!, alignToFont: font, verticalAlignment: .top)
-
-            "\n"
-
-            "This is UIView attachment:"
-
-            let switcher = makeSwitch()
-            // Reserve the fitted bounds; native control sizes vary across iOS versions.
-            PoText.attachment(switcher, alignToFont: font, verticalAlignment: .center)
-
-            "\n"
-
-            "This is Animated Image attachment:"
-
-            for name in ["001@2x", "022@2x", "019@2x", "056@2x", "085@2x"] {
-                let image = UIImage(contentsOfFile: Bundle.main.path(forResource: name, ofType: "gif")!)
-                let imageView = UIImageView(image: image)
-                PoText.attachment(imageView, size: imageView.size, alignToFont: font, verticalAlignment: .bottom)
+            if let icon = UIImage(named: "dribbble64_imageio") {
+                PoText.attachment(icon, alignment: .top)
+            }
+            "\nThis is UIView attachment:"
+            PoText.attachment(id: "toggle", size: toggle.bounds.size)
+            "\nThis is Animated Image attachment:"
+            for (index, image) in images.enumerated() {
+                PoText.attachment(id: "gif-\(index)", size: image.size, alignment: .bottom)
             }
         }
+        let more = PoText {
+            "… "
+            PoText("more").foregroundColor(.systemBlue).action("expand")
+        }
+        label = PoLabel(text).lineLimit(nil).verticalAlignment(.top).truncation(.tail(more))
+        label.registerAttachment("toggle") { toggle }
+        for (index, image) in images.enumerated() {
+            label.registerAttachment("gif-\(index)") { UIImageView(image: image) }
+        }
+        label.onTap("expand") { context in
+            context.label.size.height = context.label.sizeThatFits(context.label.bounds.size).height
+        }
+        label.size = CGSize(width: 300, height: 260)
+        label.center = view.center
+        view.addSubview(label)
+        
+        label.layer.borderWidth = 0.5
+        label.layer.borderColor = UIColor(red: 0, green: 0.436, blue: 1, alpha: 1).cgColor
+        
+        let dot = newDotView()
+        dot.center = CGPoint(x: label.width, y: label.height)
+        dot.autoresizingMask = [.flexibleLeftMargin, .flexibleTopMargin]
+        label.addSubview(dot)
+        
+        let gesture = GestureRecognizer()
+        gesture.action = { [weak self] (gesture, state) in
+            guard let self = self else { return }
+            if state != .moved { return }
+            let width = gesture.currentPoint.x
+            let height = gesture.currentPoint.y
+            self.label.width = width < 30 ? 30 : width
+            self.label.height = height < 30 ? 30 : height
+        }
+        gesture.delegate = self
+        label.addGestureRecognizer(gesture)
     }
-
+    
     private func makeSwitch() -> UISwitch {
         let switcher = UISwitch()
         switcher.sizeToFit()

@@ -11,10 +11,9 @@ import PoText
 
 class ExampleBaseViewController: UIViewController {
     
-    var padding: NSAttributedString {
+    var padding: PoText {
         PoText("\n")
             .font(.systemFont(ofSize: 4))
-            .attributedString
     }
     
     override func viewDidLoad() {

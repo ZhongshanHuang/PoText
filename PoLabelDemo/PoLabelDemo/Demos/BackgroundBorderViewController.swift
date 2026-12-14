@@ -22,7 +22,7 @@ class BackgroundBorderViewController: ExampleBaseViewController {
     private func version1() {
         let text = makeText(lineSpacing: 10)
 
-        let label = PoLabel(text).lines(0)
+        let label = PoLabel(text).lineLimit(nil)
         label.frame = view.bounds
         view.addSubview(label)
     }
@@ -30,12 +30,12 @@ class BackgroundBorderViewController: ExampleBaseViewController {
     private func version2() {
         let text = makeText(lineSpacing: 30)
 
-        let label = PoLabel(text).lines(0)
+        let label = PoLabel(text).lineLimit(nil)
         label.frame = view.bounds
         view.addSubview(label)
     }
 
-    private func makeText(lineSpacing: CGFloat) -> NSAttributedString {
+    private func makeText(lineSpacing: CGFloat) -> PoText {
         let tags = ["red", "orange", "yellow", "green", "cyan", "blue", "purple"]
         let tagStrokeColors = [UIColor.purple,
                                UIColor.blue,
@@ -52,11 +52,9 @@ class BackgroundBorderViewController: ExampleBaseViewController {
                              UIColor.blue,
                              UIColor.purple]
         let font = UIFont.boldSystemFont(ofSize: 16)
-        let paragraphStyle = NSMutableParagraphStyle()
-        paragraphStyle.lineSpacing = lineSpacing
-        let style = PoTextStyle().paragraphStyle(paragraphStyle)
+        let style = PoText.Style().lineSpacing(lineSpacing)
         
-        return NSAttributedString(style: style) {
+        return PoText(style: style) {
             for (idx, tag) in tags.enumerated() {
                 "   "
                 

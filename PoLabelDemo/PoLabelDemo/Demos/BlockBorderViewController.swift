@@ -21,7 +21,7 @@ class BlockBorderViewController: ExampleBaseViewController {
     private func version1() {
         let text = makeText()
         
-        let label = PoLabel(text).lines(0)
+        let label = PoLabel(text).lineLimit(nil)
         label.frame = view.bounds
         label.backgroundColor = UIColor(white: 0.134, alpha: 1)
         view.addSubview(label)
@@ -30,14 +30,14 @@ class BlockBorderViewController: ExampleBaseViewController {
     private func version2() {
         let text = makeText()
         
-        let label = PoLabel(text).lines(0)
+        let label = PoLabel(text).lineLimit(nil)
         label.frame = view.bounds
         label.backgroundColor = UIColor(white: 0.134, alpha: 1)
         view.addSubview(label)
     }
 
-    private func makeText() -> NSAttributedString {
-        NSAttributedString(style: PoTextStyle().foregroundColor(.white)) {
+    private func makeText() -> PoText {
+        PoText(style: PoText.Style().foregroundColor(.white)) {
             "Here is some code:\n\n\t"
 
             PoText("if(a){\n\t\tif(b){\n\t\t\tif(c){\n\t\t\t\tprintf(\"haha\");\n\t\t\t}\n\t\t}\n\t}\n")

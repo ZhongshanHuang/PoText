@@ -1,6 +1,6 @@
 import Testing
 import UIKit
-@testable import PoText
+@testable import TextKitReference
 
 private struct TestAttributeKey: PoAttributedStringKey {
     typealias Value = String

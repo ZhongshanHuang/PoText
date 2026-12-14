@@ -37,7 +37,8 @@ extension ViewController: UITableViewDataSource, UITableViewDelegate {
     
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath) as! Cell
-        cell.lable.text = DemoType.allCases[indexPath.row].rawValue
+        cell.lable.text = PoText(DemoType.allCases[indexPath.row].rawValue)
+        cell.accessibilityIdentifier = DemoType.allCases[indexPath.row].rawValue
         return cell
     }
     

@@ -1,111 +1,48 @@
-//
-//  CustomTailTruncationTokenViewController.swift
-//  PoLabelDemo
-//
-//  Created by HzS on 2024/9/19.
-//
-
 import UIKit
 import PoText
 
 class CustomTailTruncationTokenViewController: ExampleBaseViewController {
-
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        setupExamples()
-    }
-
-    private func setupExamples() {
-        let scrollView = UIScrollView()
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(scrollView)
-
-        let stackView = UIStackView()
-        stackView.axis = .vertical
-        stackView.spacing = 18
-        stackView.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.addSubview(stackView)
-
+        let scroll = UIScrollView(frame: view.bounds)
+        scroll.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(scroll)
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 18
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(stack)
         NSLayoutConstraint.activate([
-            scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-
-            stackView.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 24),
-            stackView.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: 20),
-            stackView.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -20),
-            stackView.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -24)
+            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 24),
+            stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 20),
+            stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -20),
+            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -24),
+            stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -40)
         ])
 
-        let font = UIFont.systemFont(ofSize: 20)
-        let examples: [(title: String, mode: NSLineBreakMode, token: NSAttributedString?)] = [
-            ("Default .byTruncatingHead", .byTruncatingHead, nil),
-            ("Default .byTruncatingTail", .byTruncatingTail, nil),
-            ("Default .byTruncatingMiddle", .byTruncatingMiddle, nil),
-            ("Custom tail truncation token", .byTruncatingTail, customTailTruncationToken(font: font))
+        let more = PoText {
+            "… "
+            PoText("more").foregroundColor(.systemBlue).action("expand")
+        }
+        let examples: [(String, TextContainer.Truncation)] = [
+            ("Head", .head()), ("Tail", .tail()), ("Middle", .middle()), ("Custom tail", .tail(more))
         ]
-
-        for example in examples {
-            stackView.addArrangedSubview(makeSection(title: example.title,
-                                                     lineBreakMode: example.mode,
-                                                     font: font,
-                                                     tailTruncationToken: example.token))
+        let text = PoText("START0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZEND").font(.system(size: 20))
+        for (title, mode) in examples {
+            let heading = UILabel()
+            heading.text = title
+            heading.textColor = .secondaryLabel
+            stack.addArrangedSubview(heading)
+            let label = PoLabel(text).truncation(mode)
+            label.isAccessibilityElement = true
+            label.accessibilityIdentifier = "example-\(title)"
+            label.configuration.insets = UIEdgeInsets(top: 10, left: 4, bottom: 10, right: 4)
+            label.layer.borderWidth = 0.5
+            label.layer.borderColor = UIColor.systemBlue.cgColor
+            label.layer.cornerRadius = 6
+            label.onTap("expand") { $0.label.lineLimit = nil }
+            stack.addArrangedSubview(label)
         }
-    }
-
-    private func makeSection(title: String,
-                             lineBreakMode: NSLineBreakMode,
-                             font: UIFont,
-                             tailTruncationToken: NSAttributedString?) -> UIView {
-        let section = UIStackView()
-        section.axis = .vertical
-        section.spacing = 8
-
-        let titleLabel = UILabel()
-        titleLabel.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
-        titleLabel.textColor = .secondaryLabel
-        titleLabel.text = title
-
-        let label = PoLabel(exampleText(font: font))
-            .lines(1)
-            .verticalAlignment(.center)
-            .lineBreak(lineBreakMode)
-        label.tailTruncationToken = tailTruncationToken
-        label.layer.borderWidth = 0.5
-        label.layer.borderColor = UIColor(red: 0, green: 0.436, blue: 1, alpha: 1).cgColor
-        label.layer.cornerRadius = 6
-        label.translatesAutoresizingMaskIntoConstraints = false
-        label.heightAnchor.constraint(equalToConstant: 46).isActive = true
-
-        section.addArrangedSubview(titleLabel)
-        section.addArrangedSubview(label)
-        return section
-    }
-
-    private func exampleText(font: UIFont) -> NSAttributedString {
-        NSAttributedString(style: PoTextStyle(font: font)) {
-            "START0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZEND"
-        }
-    }
-
-    private func customTailTruncationToken(font: UIFont) -> NSAttributedString {
-        let tokenText = NSAttributedString(style: PoTextStyle(font: font)) {
-            PoText("\u{2026}")
-                .foregroundColor(.black)
-            PoText("more")
-                .foregroundColor(UIColor(red: 0, green: 0.449, blue: 1, alpha: 1))
-                .onTap(highlightForegroundColor: UIColor(red: 0.578, green: 0.79, blue: 1, alpha: 1)) { _ in
-                    print("tap more")
-                }
-        }
-
-        let seeMore = PoLabel(tokenText)
-        seeMore.sizeToFit()
-        return PoText.attachment(seeMore,
-                                 size: seeMore.size,
-                                 alignToFont: font,
-                                 verticalAlignment: .center).attributedString
     }
 }

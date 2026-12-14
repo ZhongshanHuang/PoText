@@ -1,61 +1,21 @@
-//
-//  HighlightViewController.swift
-//  KitDemo
-//
-//  Created by iOSer on 2019/8/27.
-//  Copyright © 2019 黄中山. All rights reserved.
-//
-
 import UIKit
 import PoText
 
 class HighlightViewController: ExampleBaseViewController {
-
     override func viewDidLoad() {
         super.viewDidLoad()
-        
-        // Do any additional setup after loading the view.
-//        version1()
-        version2()
-    }
-    
-    func version1() {
-        let text = makeText()
-        
-        let label = PoLabel(text)
-            .lines(0)
-            .alignment(.center)
-            .verticalAlignment(.center)
-        label.frame = view.bounds
-        view.addSubview(label)
-    }
-    
-    func version2() {
-        let text = makeText()
-        
-        let label = PoLabel(text)
-            .lines(0)
-            .alignment(.center)
-            .verticalAlignment(.center)
-        label.frame = view.bounds
-        view.addSubview(label)
-    }
-
-    private func makeText() -> NSAttributedString {
-        let style = PoTextStyle(font: .systemFont(ofSize: 30), color: .blue)
-            .underline(.single, color: .blue)
-
-        return NSAttributedString(style: style) {
-            PoText("link1")
-                .onTap(highlightBackgroundColor: .red) { _ in
-                    print("link1 tap")
-                }
-            "-"
-            PoText("link2")
-                .onTap(highlightForegroundColor: .yellow) { _ in
-                    print("link2 tap")
-                }
+        let style = PoText.Style(font: .system(size: 30), color: .systemBlue).underline()
+        let text = PoText(style: style) {
+            PoText("link1").action("first")
+            " - "
+            PoText("link2").action("second")
         }
+        let label = PoLabel(text).alignment(.center).lineLimit(nil)
+        label.onTap("first", highlight: .systemRed.withAlphaComponent(0.3)) { print($0.selectedString) }
+        label.onTap("second", highlight: .systemYellow.withAlphaComponent(0.4)) { print($0.selectedString) }
+        label.onLongPress("second") { print("Long press", $0.selectedString) }
+        label.frame = view.bounds
+        label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(label)
     }
-
 }
