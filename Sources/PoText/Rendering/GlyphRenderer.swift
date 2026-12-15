@@ -20,9 +20,12 @@ struct GlyphRenderer {
                     contour = cached
                 } else {
                     guard let path = CTFontCreatePathForGlyph(batch.font as CTFont, glyph, nil) else { continue }
-                    // Remove intersections between components of this glyph only.
-                    // Nonzero winding preserves counters such as the hole in P.
-                    contour = path.normalized(using: .winding)
+                    if #available(iOS 16.0, *) {
+                        // Remove component seams while preserving counters such as the hole in P.
+                        contour = path.normalized(using: .winding)
+                    } else {
+                        contour = path
+                    }
                     if contours.count < 512 { contours[key] = contour }
                 }
                 result.addPath(contour, transform: .init(translationX: position.x, y: position.y))

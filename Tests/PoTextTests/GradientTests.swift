@@ -284,6 +284,7 @@ extension GradientTests {
         #expect(shifted[index(center) + 2] > 250)
     }
 
+    @available(iOS 16.0, *)
     @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
     func strokesDoNotTraceOverlappingComponents(_ engine: PoText.LayoutEngine) throws {
         // Look inside the filled glyphs, away from both the exterior and the

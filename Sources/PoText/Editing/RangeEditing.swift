@@ -25,10 +25,22 @@ extension PoText {
     /// Transform nonoverlapping occurrences in source order, including matches across runs.
     public func matching(_ literal: String, _ transform: (Self) -> Self) -> Self {
         guard !literal.isEmpty else { return self }
-        return editing(string.ranges(of: literal), transform)
+        let source = string as NSString
+        var ranges = [Range<String.Index>]()
+        var start = 0
+        while start < source.length {
+            let remaining = NSRange(location: start, length: source.length - start)
+            let match = source.range(of: literal, options: [], range: remaining)
+            guard match.location != NSNotFound, match.length > 0 else { break }
+            // Foundation can find a scalar inside an extended grapheme cluster.
+            if let range = indices(for: match.location..<match.upperBound) { ranges.append(range) }
+            start = match.upperBound
+        }
+        return editing(ranges, transform)
     }
 
     /// Zero-width matches and matches splitting a Character are skipped.
+    @available(iOS 16.0, *)
     public func matching<Output>(_ pattern: Regex<Output>, _ transform: (Self) -> Self) -> Self {
         editing(string.ranges(of: pattern).filter {
             !$0.isEmpty && $0.lowerBound.samePosition(in: string) != nil && $0.upperBound.samePosition(in: string) != nil
@@ -39,6 +51,7 @@ extension PoText {
         matching(literal) { _ in replacement() }
     }
 
+    @available(iOS 16.0, *)
     public func replacing<Output>(_ pattern: Regex<Output>, @PoTextBuilder with replacement: () -> Self) -> Self {
         matching(pattern) { _ in replacement() }
     }

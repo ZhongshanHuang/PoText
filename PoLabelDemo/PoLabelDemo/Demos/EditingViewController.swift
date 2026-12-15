@@ -11,7 +11,6 @@ final class EditingViewController: UIViewController {
         view.backgroundColor = .systemBackground
 
         let intro = UILabel()
-        intro.text = "Long press a word, drag the handles, then choose Inspect."
         intro.font = .preferredFont(forTextStyle: .subheadline)
         intro.textColor = .secondaryLabel
         intro.numberOfLines = 0
@@ -20,10 +19,9 @@ final class EditingViewController: UIViewController {
         Swift gives every character a place in a string. An emoji like 👩🏽‍💻 looks like one character even when it contains several Unicode scalars.
         Try selecting the emoji or a highlighted word. Tap More to read the rest of the note, then tap Less to return to the preview.
         """
-        article.text = PoText(paragraph).font(.system(size: 17))
+        let text = PoText(paragraph).font(.system(size: 17))
             .lineHeight(27).paragraphSpacing(8).firstLineHeadIndent(12).tailIndent(-8)
             .matching("Swift") { $0.font(.bold(size: 17)).foregroundColor(.systemIndigo) }
-            .matching(/emoji|character/) { $0.backgroundColor(.systemYellow.withAlphaComponent(0.35)) }
             .replacing("note") { PoText("article").underline() }
         article.accessibilityIdentifier = "editing-article"
         article.lineLimit = 2
@@ -33,11 +31,21 @@ final class EditingViewController: UIViewController {
         article.onDisplay = { [weak self] layout in
             self?.status.text = "\(layout.lines.count) lines · " + (layout.isTruncated ? "Preview" : "Full text")
         }
-        article.editMenuProvider = { [weak self] text, items in
-            let inspect = UIAction(title: "Inspect") { [weak self] _ in
-                self?.selection.text = "Selected · " + text.string
+        let highlight = UIColor.systemYellow.withAlphaComponent(0.35)
+        if #available(iOS 16.0, *) {
+            article.text = text.matching(/emoji|character/) { $0.backgroundColor(highlight) }
+            intro.text = "Long press a word, drag the handles, then choose Inspect."
+            article.editMenuProvider = { [weak self] text, items in
+                let inspect = UIAction(title: "Inspect") { [weak self] _ in
+                    self?.selection.text = "Selected · " + text.string
+                }
+                return UIMenu(children: items + [inspect])
             }
-            return UIMenu(children: items + [inspect])
+        } else {
+            article.text = text.matching("emoji") { $0.backgroundColor(highlight) }
+                .matching("character") { $0.backgroundColor(highlight) }
+            intro.text = "Long press a word, drag the handles, then choose Copy."
+            selection.isHidden = true
         }
         status.font = .preferredFont(forTextStyle: .caption1)
         status.textColor = .secondaryLabel
@@ -45,6 +53,18 @@ final class EditingViewController: UIViewController {
         selection.text = "No selection"
         selection.font = .preferredFont(forTextStyle: .callout)
         selection.numberOfLines = 2
+
+        let expandOnlyTitle = UILabel()
+        expandOnlyTitle.text = "Expand once"
+        expandOnlyTitle.font = .preferredFont(forTextStyle: .headline)
+
+        let note = PoText("""
+        Saturday’s photo walk
+        Meet at the park entrance at 9 AM. Bring a camera and comfortable shoes for the riverside trail.
+        """).font(.system(size: 17)).lineHeight(27)
+        let expandOnly = PoLabel(note).lineLimit(1)
+        expandOnly.accessibilityIdentifier = "editing-expand-only"
+        expandOnly.expansion = .init(expand: PoText("… More").foregroundColor(.systemBlue))
 
         let amount = PoLabel("¥ 1,234,567.89").font(.bold(size: 54))
         amount.adjustsFontSizeToFitWidth = true
@@ -59,10 +79,14 @@ final class EditingViewController: UIViewController {
         let scroll = UIScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(scroll)
-        let stack = UIStackView(arrangedSubviews: [intro, article, status, selection, amount, caption])
+        let stack = UIStackView(arrangedSubviews: [
+            intro, article, status, selection, expandOnlyTitle, expandOnly, amount, caption
+        ])
         stack.axis = .vertical
         stack.spacing = 16
-        stack.setCustomSpacing(32, after: selection)
+        stack.setCustomSpacing(32, after: selection.isHidden ? status : selection)
+        stack.setCustomSpacing(8, after: expandOnlyTitle)
+        stack.setCustomSpacing(32, after: expandOnly)
         stack.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(stack)
         let guide = scroll.contentLayoutGuide

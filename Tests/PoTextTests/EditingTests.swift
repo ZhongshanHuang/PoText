@@ -28,9 +28,16 @@ struct EditingTests {
         }
         #expect(original.replacing(in: 0..<0) { "X" }.string == "X" + original.string)
         #expect(original.replacing("") { "X" }.string == original.string)
-        #expect(original.replacing(/a*/) { "X" }.string == original.string)
+        #expect(original.replacing("👩") { "X" }.string == original.string)
+        #expect(original.replacing("é") { "X" }.string == "👩🏽‍💻X😃")
+        #expect(PoText("aaa").replacing("aa") { "b" }.string == "ba")
+        #expect(PoText("👩🏽‍💻👩").replacing("👩") { "X" }.string == "👩🏽‍💻X")
+        if #available(iOS 16.0, *) {
+            #expect(original.replacing(/a*/) { "X" }.string == original.string)
+        }
     }
 
+    @available(iOS 16.0, *)
     @Test func replacementsUseOriginalOffsets() {
         let text = PoText("🙂 @ab @cd").matching(/@\w+/) { $0.onTap {} }
         #expect(text.runs.filter { $0.action != nil }.count == 2)
@@ -112,7 +119,7 @@ struct EditingTests {
         label.text = PoText("latest")
         label.layoutIfNeeded()
         for _ in 0..<200 where displays.isEmpty {
-            try await Task.sleep(for: .milliseconds(10))
+            try await Task.sleep(nanoseconds: 10_000_000)
         }
         label.text = PoText()
         #expect(displays == ["latest"])
@@ -183,12 +190,20 @@ struct EditingTests {
         let controller = try #require(label.selection)
         controller.begin(at: try point(2))
         #expect(label.selectedText?.string == "Hello")
+        #expect(controller.canSelectAll)
+        if #unavailable(iOS 16.0) {
+            #expect(label.canBecomeFirstResponder)
+        }
         controller.moveHandle(start: false, to: try point(6))
         #expect(label.selectedText?.string == "Hello 👩🏽‍💻")
         controller.moveHandle(start: true, to: try point(6))
         #expect(label.selectedText?.string == "👩🏽‍💻")
+        controller.selectAll()
+        #expect(label.selectedText?.string == label.text.string)
+        #expect(!controller.canSelectAll)
         label.text = PoText("New")
         #expect(label.selectedRange == nil)
+        #expect(!label.canBecomeFirstResponder)
         label.isSelectable = false
         #expect(label.selection == nil)
         #expect(label.gestureRecognizers?.isEmpty != false)

@@ -1,7 +1,7 @@
 # PoText
 
 PoText builds rich text in Swift, lays it out with Core Text or TextKit 1 and displays it in UIKit.
-The package requires Swift Tools 6.4 or later and supports iOS 16 and later.
+The package requires Swift Tools 6.4 or later and supports iOS 15 and later.
 See [Rendering](Docs/Rendering.md) for ownership, range semantics, limits and tests.
 
 ## Compose text
@@ -33,13 +33,16 @@ Adjacent plain strings never inherit actions from a previous fragment.
 ```swift
 let note = PoText("Swift for @sam and @lee")
     .matching("Swift") { $0.font(.headline) }
-    .matching(/@\w+/) { mention in
-        mention.foregroundColor(.systemBlue).onTap { print($0.selectedString) }
-    }
 let first = note.subtext(in: 0..<5)
 let marked = note.applying(in: 0..<5) { $0.backgroundColor(.yellow) }
 let revised = note.replacing("for") { PoText("by").underline() }
-let anonymous = note.replacing(/@\w+/) { "Anonymous" }
+
+if #available(iOS 16.0, *) {
+    let mentions = note.matching(/@\w+/) { mention in
+        mention.foregroundColor(.systemBlue).onTap { print($0.selectedString) }
+    }
+    let anonymous = mentions.replacing(/@\w+/) { "Anonymous" }
+}
 ```
 
 Use UTF-16 offsets from a page or hit, or a range of indices from the
@@ -49,7 +52,9 @@ handlers and attachments. `applying(in:)` passes that fragment to the transform.
 Invalid UTF-16 ranges, including boundaries inside one character, produce an
 empty slice and leave edits unchanged.
 
-Literal and Swift Regex matches can cross runs. Each edit processes the original
+String matching and replacement are available on iOS 15. The Swift Regex
+overloads require iOS 16 or later. Both can match across runs.
+Each edit processes the original
 nonoverlapping matches in order, skipping empty matches. The transform can
 return a fragment of any length. New content retains its own formatting.
 
@@ -151,6 +156,9 @@ let word = PoText("Outline").stroke(outline)
 let heading = PoLabel("Title").stroke(outline)
 heading.stroke = nil
 ```
+
+On iOS 15, glyphs with overlapping components can show internal stroke lines.
+On iOS 16 and later, PoText removes these seams before drawing the outline.
 
 With an explicit mode, widths use their magnitude. The existing
 `stroke(width:color:)` and `stroke(width:style:)` overloads use signed widths.
@@ -261,13 +269,17 @@ fragment, `selectedRange` for its offsets and `clearSelection()` to dismiss.
 
 ```swift
 label.isSelectable = true
-label.editMenuProvider = { selected, actions in
-    let inspect = UIAction(title: "Inspect") { _ in print(selected.string) }
-    return UIMenu(children: actions + [inspect])
+if #available(iOS 16.0, *) {
+    label.editMenuProvider = { selected, actions in
+        let inspect = UIAction(title: "Inspect") { _ in print(selected.string) }
+        return UIMenu(children: actions + [inspect])
+    }
 }
 ```
 
-Try the `editing` screen in PoLabelDemo for a working example.
+On iOS 15, the system menu offers Copy and, for a partial selection, Select All.
+The custom `editMenuProvider` requires iOS 16 or later. Try the `editing` screen
+in PoLabelDemo for a working example.
 
 ## Handle interactions
 

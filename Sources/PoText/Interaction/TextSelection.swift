@@ -16,12 +16,11 @@ extension PoLabel {
 /// Installed only for labels that opt into copy or selection. Selection lives in
 /// source coordinates and is discarded when the displayed snapshot changes.
 @MainActor
-final class TextSelection: NSObject, UIGestureRecognizerDelegate, @MainActor UIEditMenuInteractionDelegate {
+final class TextSelection: NSObject, UIGestureRecognizerDelegate {
     private weak var label: PoLabel?
     private let press = UILongPressGestureRecognizer()
     private let pan = UIPanGestureRecognizer()
-    private lazy var menu = UIEditMenuInteraction(delegate: self)
-    private var activeMenu: UIEditMenuConfiguration?
+    private let menu: any EditMenuPresenter
     private let highlight = CAShapeLayer()
     private let handles = CAShapeLayer()
     private var start = CGPoint.zero
@@ -37,6 +36,7 @@ final class TextSelection: NSObject, UIGestureRecognizerDelegate, @MainActor UIE
 
     init(_ label: PoLabel) {
         self.label = label
+        menu = makeEditMenuPresenter(for: label)
         super.init()
         press.addTarget(self, action: #selector(longPress))
         press.delegate = self
@@ -46,14 +46,13 @@ final class TextSelection: NSObject, UIGestureRecognizerDelegate, @MainActor UIE
             pan.delegate = self
             label.addGestureRecognizer(pan)
         }
-        label.addInteraction(menu)
     }
 
     func detach() {
         clear()
         label?.removeGestureRecognizer(press)
         if pan.view != nil { label?.removeGestureRecognizer(pan) }
-        label?.removeInteraction(menu)
+        menu.detach()
     }
 
     func clear() {
@@ -61,10 +60,7 @@ final class TextSelection: NSObject, UIGestureRecognizerDelegate, @MainActor UIE
         anchor = nil
         highlight.removeFromSuperlayer()
         handles.removeFromSuperlayer()
-        if activeMenu != nil {
-            activeMenu = nil
-            menu.dismissMenu()
-        }
+        menu.dismiss()
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
@@ -142,8 +138,7 @@ final class TextSelection: NSObject, UIGestureRecognizerDelegate, @MainActor UIE
     @objc private func drag(_ gesture: UIPanGestureRecognizer) {
         switch gesture.state {
         case .began:
-            activeMenu = nil
-            menu.dismissMenu()
+            menu.dismiss()
             label?.interaction.cancel()
             fallthrough
         case .changed, .ended:
@@ -213,49 +208,26 @@ final class TextSelection: NSObject, UIGestureRecognizerDelegate, @MainActor UIE
         label.layer.addSublayer(handles)
     }
 
+    var canSelectAll: Bool {
+        guard let label, label.isSelectable, let range, let snapshot = label.snapshot else { return false }
+        return range.count < snapshot.source.utf16Count
+    }
+
+    func selectAll() {
+        guard canSelectAll, let count = label?.snapshot?.source.utf16Count else { return }
+        select(0..<count)
+        present()
+    }
+
+    func copySelection() {
+        guard let selectedText else { return }
+        UIPasteboard.general.string = selectedText.string
+        clear()
+    }
+
     private func present() {
-        guard let rect = highlight.path?.boundingBoxOfPath, !rect.isNull else { return }
-        let point = CGPoint(x: rect.midX, y: rect.midY)
-        let configuration = UIEditMenuConfiguration(identifier: nil, sourcePoint: point)
-        activeMenu = configuration
-        menu.presentEditMenu(with: configuration)
-    }
-
-    // Reserve the selected rows and both handles even when UIKit places the menu below the text.
-    func editMenuInteraction(_ interaction: UIEditMenuInteraction,
-                             targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
-        highlight.path?.boundingBoxOfPath.insetBy(dx: 0, dy: -8) ?? .null
-    }
-
-    func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
-                             suggestedActions: [UIMenuElement]) -> UIMenu? {
-        guard let label, let selectedText, let snapshot = label.snapshot else { return nil }
-        var items: [UIMenuElement] = [
-            UIAction(title: NSLocalizedString("Copy", comment: "Copy selected text"),
-                     image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
-                UIPasteboard.general.string = selectedText.string
-                self?.clear()
-            }
-        ]
-        if label.isSelectable, selectedText.utf16Count < snapshot.source.utf16Count {
-            items.append(UIAction(title: NSLocalizedString("Select All", comment: "Select entire text"),
-                                  image: UIImage(systemName: "selection.pin.in.out")) { [weak self] _ in
-                guard let self, let count = self.label?.snapshot?.source.utf16Count else { return }
-                self.select(0..<count)
-                self.present()
-            })
-        }
-        return label.editMenuProvider?(selectedText, items) ?? UIMenu(children: items)
-    }
-
-    func editMenuInteraction(_ interaction: UIEditMenuInteraction, willDismissMenuFor configuration: UIEditMenuConfiguration,
-                             animator: any UIEditMenuInteractionAnimating) {
-        // UIKit can begin dismissing on touch-down, before the handle pan recognizes.
-        // Let a drag or Select All take ownership before clearing the previous selection.
-        animator.addCompletion { [weak self] in
-            guard let self, self.activeMenu === configuration else { return }
-            self.activeMenu = nil
-            self.clear()
-        }
+        guard label?.window != nil, let rect = highlight.path?.boundingBoxOfPath, !rect.isNull else { return }
+        // Reserve the selected rows and both handles, including when the menu is below the text.
+        menu.present(in: rect.insetBy(dx: 0, dy: -8))
     }
 }

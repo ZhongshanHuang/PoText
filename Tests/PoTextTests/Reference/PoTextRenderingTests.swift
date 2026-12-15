@@ -72,10 +72,9 @@ func labelDisplaysUsingTheRenderSnapshot(asynchronously: Bool) async throws {
     label.isDisplayedAsynchronously = asynchronously
     label.text = "PoText"
     label.layer.display()
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: .seconds(3))
-    while label.layer.contents == nil && clock.now < deadline {
-        try await Task.sleep(for: .milliseconds(10))
+    let deadline = ProcessInfo.processInfo.systemUptime + 3
+    while label.layer.contents == nil && ProcessInfo.processInfo.systemUptime < deadline {
+        try await Task.sleep(nanoseconds: 10_000_000)
     }
     #expect(label.layer.contents != nil)
     #expect(label.textLayout?.textStorage.string == "PoText")
@@ -306,10 +305,9 @@ func cancelledRedrawPreservesAttachmentTrackingUntilCommit(clearsContents: Bool)
     #expect((view.superview === label) == !clearsContents)
     #expect((layer.superlayer === label.layer) == !clearsContents)
     #expect((label.layer.contents != nil) == !clearsContents)
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: .seconds(3))
-    while (view.superview != nil || layer.superlayer != nil) && clock.now < deadline {
-        try await Task.sleep(for: .milliseconds(10))
+    let deadline = ProcessInfo.processInfo.systemUptime + 3
+    while (view.superview != nil || layer.superlayer != nil) && ProcessInfo.processInfo.systemUptime < deadline {
+        try await Task.sleep(nanoseconds: 10_000_000)
     }
     #expect(view.superview == nil)
     #expect(layer.superlayer == nil)
@@ -391,10 +389,9 @@ private func makeLayer(asynchronously: Bool = true) -> (PoAsyncLayer, RenderDele
 
 @MainActor
 private func waitForDisplay(_ delegate: RenderDelegate) async throws {
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: .seconds(3))
-    while delegate.completedTexts.isEmpty && clock.now < deadline {
-        try await Task.sleep(for: .milliseconds(10))
+    let deadline = ProcessInfo.processInfo.systemUptime + 3
+    while delegate.completedTexts.isEmpty && ProcessInfo.processInfo.systemUptime < deadline {
+        try await Task.sleep(nanoseconds: 10_000_000)
     }
     #expect(!delegate.completedTexts.isEmpty)
 }

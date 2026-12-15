@@ -48,7 +48,15 @@ public final class PoLabel: UIView {
     public var isSelectable = false {
         didSet { if isSelectable != oldValue { configureSelection() } }
     }
-    public var editMenuProvider: (@MainActor (PoText, [UIMenuElement]) -> UIMenu)?
+    private var menuProvider: (@MainActor (PoText, [UIMenuElement]) -> UIMenu)?
+
+    /// Customize the selection menu. On iOS 15 the label offers the system Copy and Select All actions.
+    @available(iOS 16.0, *)
+    public var editMenuProvider: (@MainActor (PoText, [UIMenuElement]) -> UIMenu)? {
+        get { menuProvider }
+        set { menuProvider = newValue }
+    }
+
     var selection: TextSelection?
 
     /// Used by interactive fragments without an explicit highlight style.

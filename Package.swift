@@ -10,7 +10,7 @@ let settings: [SwiftSetting] = [
 
 let package = Package(
     name: "PoText",
-    platforms: [.iOS(.v16)],
+    platforms: [.iOS(.v15)],
     products: [.library(name: "PoText", targets: ["PoText"])],
     targets: [
         .target(name: "PoText", swiftSettings: settings),

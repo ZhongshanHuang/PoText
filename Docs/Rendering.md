@@ -108,11 +108,12 @@ backgrounds. Solid colors and gradients use the same bounds and pixel edges.
 GlyphRenderer draws glyphs and masks, and DecorationRenderer draws underline
 and strikethrough segments. Native drawing resources stay local to a draw.
 
-For strokes, GlyphRenderer obtains each outline from its resolved font and
-normalizes the path using nonzero winding before positioning it. This removes
-seams between overlapping components while preserving holes and keeping
-neighboring glyphs independent. Solid and gradient outlines use the same
-paths. Each draw caches up to 512 unpositioned contours by font and glyph.
+For strokes, GlyphRenderer obtains each outline from its resolved font.
+On iOS 15 it uses the original path, so overlapping components can produce
+internal seams. On iOS 16 and later it normalizes each path using nonzero
+winding before positioning it. This removes seams while preserving holes
+and keeping neighboring glyphs independent. Solid and gradient outlines
+use the same paths. Each draw caches up to 512 unpositioned contours by font and glyph.
 Unstroked text and native color glyphs bypass path extraction.
 
 ## Gradient rendering
@@ -237,6 +238,11 @@ drag updates the range using visible clusters, and Select All includes the
 full source. Selection layers and menu state are cleared on replacement.
 An explicit long-press action owns the touch even when selection is enabled.
 
+TextSelection owns the selection range, handles and editing actions.
+On iOS 15, PoLabel becomes first responder for the shared UIMenuController
+and exposes Copy and Select All. On iOS 16 and later, UIEditMenuInteraction
+also allows callers to customize the menu through editMenuProvider.
+
 ## Scheduling and limits
 
 The shared scheduler runs up to half the active CPU count, clamped to 1–4 jobs.
@@ -282,7 +288,7 @@ xcodebuild -project PoLabelDemo/PoLabelDemo.xcodeproj -scheme PoLabelDemo \
 ```
 
 The UI test runner targets iOS 17+ for the installed XCTest runtime. The
-library and demo app still target iOS 16.
+library and demo app target iOS 15.
 
 ### Local diagnostic sample
 
