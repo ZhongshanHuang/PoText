@@ -70,6 +70,16 @@ public final class PoLabel: UIView {
         get { configuration.lineLimit }
         set { configuration.lineLimit = newValue }
     }
+    /// The preferred maximum width for a multi-line label under Auto Layout.
+    /// A value of `0` falls back to the label's current bounds width when multi-line.
+    public var preferredMaxLayoutWidth: CGFloat = 0 {
+        didSet {
+            let sanitized = preferredMaxLayoutWidth.isFinite && preferredMaxLayoutWidth > 0 ? preferredMaxLayoutWidth : 0
+            if preferredMaxLayoutWidth != sanitized { preferredMaxLayoutWidth = sanitized }
+            guard sanitized != oldValue else { return }
+            invalidateIntrinsicContentSize()
+        }
+    }
     public var verticalAlignment: PoText.VerticalAlignment = .center {
         didSet { invalidate(geometry: false) }
     }
@@ -79,6 +89,9 @@ public final class PoLabel: UIView {
     public var clearsBeforeDisplay = false
 
     private(set) var displayRevision: UInt64 = 0
+    private(set) var measurementCount: UInt64 = 0
+    private(set) var intrinsicInvalidationCount: UInt64 = 0
+    private var lastIntrinsic: (width: CGFloat, size: CGSize)?
     var explicitAccessibility: Bool?
     var textElement: UIAccessibilityElement?
 
@@ -140,15 +153,62 @@ public final class PoLabel: UIView {
                       cached: cache.reusableLayout(for: size))
     }
 
-    public override func sizeThatFits(_ size: CGSize) -> CGSize {
-        let width = size.width > 0 && size.width.isFinite ? size.width : 1_000_000
+    private var wrapsForIntrinsicSize: Bool {
+        if let lineLimit {
+            return lineLimit > 1 || (lineLimit == 1 && isExpanded && expansion != nil)
+        }
+        return true
+    }
+
+    private var usesBoundsWidthForIntrinsicSize: Bool {
+        wrapsForIntrinsicSize && preferredMaxLayoutWidth == 0
+    }
+
+    private func measuredSize(forWidth width: CGFloat) -> CGSize {
         if let size = cache.measuredSize(for: width) { return size }
+        measurementCount &+= 1
         let result = request(for: CGSize(width: width, height: CGFloat.infinity)).measure()
-        cache.measurement = result
+        cache.recordMeasurement(width: result.width, size: result.size, fit: result.fit)
         return result.size
     }
 
-    public override var intrinsicContentSize: CGSize { sizeThatFits(bounds.size) }
+    private func shouldInvalidateIntrinsicSize(for width: CGFloat) -> Bool {
+        guard usesBoundsWidthForIntrinsicSize,
+              width > 0, width.isFinite,
+              let lastIntrinsic,
+              lastIntrinsic.width != width else { return false }
+        if configuration.exclusions.isEmpty,
+           lastIntrinsic.width > width,
+           lastIntrinsic.size.width <= width {
+            return false
+        }
+        return true
+    }
+
+    public override func sizeThatFits(_ size: CGSize) -> CGSize {
+        let width = size.width > 0 && size.width.isFinite ? size.width : 1_000_000
+        return measuredSize(forWidth: width)
+    }
+
+    public override var intrinsicContentSize: CGSize {
+        let width: CGFloat
+        if !wrapsForIntrinsicSize {
+            width = 1_000_000
+        } else if preferredMaxLayoutWidth > 0 {
+            width = preferredMaxLayoutWidth
+        } else {
+            width = bounds.size.width > 0 && bounds.size.width.isFinite ? bounds.size.width : 1_000_000
+        }
+        let size = measuredSize(forWidth: width)
+        lastIntrinsic = (width, size)
+        return size
+    }
+
+    public override func invalidateIntrinsicContentSize() {
+        lastIntrinsic = nil
+        intrinsicInvalidationCount &+= 1
+        super.invalidateIntrinsicContentSize()
+    }
 
     public override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
@@ -177,7 +237,7 @@ public final class PoLabel: UIView {
         super.layoutSubviews()
         let size = bounds.size
         guard needsRender || lastSize != size else { return }
-        if lastSize.width != size.width { invalidateIntrinsicContentSize() }
+        if shouldInvalidateIntrinsicSize(for: size.width) { invalidateIntrinsicContentSize() }
         if lastSize != size { commit(nil) }
         lastSize = size
         needsRender = false

@@ -204,7 +204,9 @@ Separate modifiers create distinct handlers even for identical adjacent text.
 Foundation conversion preserves URLs and omits closures. Hosted attachments
 become placeholders with the same size and alignment in NSAttributedString.
 
-The label stores a single width measurement and the latest reusable layout.
+The label caches up to four recent width measurements and the latest reusable
+layout, and supports `preferredMaxLayoutWidth` for multi-line Auto Layout
+intrinsic sizing without altering explicit `sizeThatFits(_:)` proposals.
 `display(_:)` adopts the text and configuration. It reuses precomputed geometry
 only when the engine, environment, resolved geometry and size constraints match.
 PoLabel and the layout engine share `PoText.Container.Configuration`. Labels start with

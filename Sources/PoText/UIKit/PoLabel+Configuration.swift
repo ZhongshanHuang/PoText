@@ -57,6 +57,10 @@ extension PoLabel {
 
     @discardableResult public func defaultStyle(_ style: PoText.Style) -> Self { defaultStyle = style; return self }
     @discardableResult public func lineLimit(_ count: Int?) -> Self { lineLimit = count; return self }
+    @discardableResult public func preferredMaxLayoutWidth(_ value: CGFloat) -> Self {
+        preferredMaxLayoutWidth = value
+        return self
+    }
     @discardableResult public func alignment(_ value: NSTextAlignment) -> Self { textAlignment = value; return self }
     @discardableResult public func verticalAlignment(_ value: PoText.VerticalAlignment) -> Self { verticalAlignment = value; return self }
     @discardableResult public func font(_ value: PoText.Font) -> Self { font = value; return self }
