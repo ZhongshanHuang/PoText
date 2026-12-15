@@ -21,9 +21,18 @@ struct CoreTextTypesetter: LineTypesetter {
         attributes[.init(kCTRunDelegateAttributeName as String)] = metrics.delegate()
     }
 
-    func line(at start: Int, width: CGFloat) -> any ShapedLine {
-        let count = CTTypesetterSuggestLineBreak(typesetter, start, width)
-        let length = count > 0 ? count : string.rangeOfComposedCharacterSequence(at: start).length
+    func line(at start: Int, width: CGFloat, byCharacter: Bool) -> any ShapedLine {
+        let count = byCharacter ? CTTypesetterSuggestClusterBreak(typesetter, start, width)
+                                : CTTypesetterSuggestLineBreak(typesetter, start, width)
+        var length = count
+        if byCharacter, count > 0, start + count < string.length {
+            // A shaping cluster may end inside a composed character.
+            length = string.rangeOfComposedCharacterSequence(at: start + count).location - start
+        }
+        if length <= 0 { length = string.rangeOfComposedCharacterSequence(at: start).length }
+        // NSString reports CR and LF separately. A Windows newline is one break.
+        if start + length < string.length, string.character(at: start + length - 1) == 13,
+           string.character(at: start + length) == 10 { length += 1 }
         return CoreTextLine(CTTypesetterCreateLine(typesetter, CFRange(location: start, length: length)))
     }
 
@@ -66,6 +75,11 @@ private struct CoreTextLine: ShapedLine {
         let range = CTLineGetStringRange(line)
         length = range.length
         base = range.location
+    }
+
+    func justified(to width: CGFloat) -> any ShapedLine {
+        guard let adjusted = CTLineCreateJustifiedLine(line, 1, width) else { return self }
+        return CoreTextLine(adjusted)
     }
 
     func offset(alignment: NSTextAlignment, available: CGFloat) -> CGFloat {

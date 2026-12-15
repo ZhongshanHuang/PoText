@@ -16,10 +16,7 @@ struct LayoutBuilder {
         let style: PoText.ParagraphStyle
         var shape: any ShapedLine
 
-        var height: CGFloat {
-            let multiple = style.lineHeightMultiple ?? 1
-            return max(1, (shape.ascent + shape.descent) * (multiple > 0 ? multiple : 1))
-        }
+        var height: CGFloat { shape.height(for: style) }
         var bottom: CGFloat { slot.minY + height }
     }
 
@@ -110,9 +107,11 @@ struct LayoutBuilder {
             // Probe the first point of the band before shaping. A continuous exclusion
             // then uses one TextKit page, even for hundreds of consecutive lines.
             guard let slot = availableSlot(at: y, height: 1) else { break }
-            var row = Row(start: cursor, slot: slot, style: paragraph,
-                          shape: typesetter.line(at: cursor, width: slot.width))
-            guard fit(&row, reshape: { typesetter.line(at: cursor, width: $0) }) else { break }
+            func shape(_ width: CGFloat) -> any ShapedLine {
+                typesetter.line(at: cursor, width: width, byCharacter: paragraph.wrapsByCharacter == true)
+            }
+            var row = Row(start: cursor, slot: slot, style: paragraph, shape: shape(slot.width))
+            guard fit(&row, reshape: shape) else { break }
             // Never publish the artificial last line, even if its height
             // would cause overflow. Retry from the beginning with full context.
             if let prefixLength, row.shape.length == 0 || cursor + 2 * row.shape.length >= prefixLength {
@@ -128,8 +127,10 @@ struct LayoutBuilder {
             }
             cursor += row.shape.length
             newParagraph = (CharacterSet.newlines as NSCharacterSet).characterIsMember(string.character(at: cursor - 1))
-            y = row.bottom + max(0, paragraph.lineSpacing ?? 0)
-            if newParagraph { y += max(0, paragraph.paragraphSpacing ?? 0) }
+            if paragraph.alignment == .justified, !newParagraph, cursor < text.length, container.width.isFinite {
+                rows[rows.count - 1].shape = row.shape.justified(to: row.slot.width)
+            }
+            y = row.bottom + paragraph.spacing(afterParagraph: newParagraph)
         }
         return (rows, cursor, typesetter)
     }

@@ -78,6 +78,23 @@ geometry.
    Removing an occurrence detaches its object. Reusing a fragment in another
    position or label creates a separate object.
 
+## Pagination
+
+`PoText.enumeratePages(in:environment:_:)` walks a single Core Text typesetter.
+It shares break selection and line metrics with LayoutBuilder, carries the
+first overflowing line onto the next page, and resets spacing at page starts.
+The callback receives the UTF-16 source range and pixel-rounded occupied size.
+It can stop enumeration by returning false. No glyph batches, hit maps, or
+per-page images are retained. Only rectangular pages are supported.
+
+Keep the original text and use the same style and environment for display.
+When a page is too small for one line, the paginator emits an oversized line
+alone to guarantee progress. The caller must enlarge the viewport to show it.
+Character wrapping keeps CRLF together. Core Text justifies wrapped lines
+except at paragraph endings. A standalone page substring is its own document,
+so its last line is also an ending. Different engines can yield different
+breaks. Persist a source offset for reading progress.
+
 ## Display consistency
 
 PoLabel holds desired content separately from the committed DisplaySnapshot.
@@ -134,8 +151,8 @@ images, caches and native layout allocations are outside the scheduler budget.
 The label still lays out all rows within its bounds and mounts their controls.
 
 Both engines use the widest free interval per row around rectangular
-exclusions. Neither supports arbitrary Bézier exclusion paths, multiple
-fragments around a hole or full paragraph justification.
+exclusions. Neither supports arbitrary Bézier exclusion paths or multiple
+fragments around a hole. The TextKit 1 backend lacks full justification.
 Paragraph properties are taken from the first run of each paragraph.
 Foundation import supports a subset of attributes. Hosted views do not appear
 in exported bitmaps.

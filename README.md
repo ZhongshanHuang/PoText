@@ -125,6 +125,22 @@ settings. Precompute with matching styles if you also use label defaults.
 Labels exceeding 16 Mi pixels draw in tiles. Standalone `layout.render()`
 still returns `nil` above this limit. Use `TextRenderer.draw` to supply a context.
 
+## Paginate a document
+
+```swift
+let pageSize = CGSize(width: 350, height: 700)
+article.enumeratePages(in: pageSize) { page in
+    print(page.range, page.size)
+    return true
+}
+```
+
+The synchronous Core Text paginator shares a typesetter across all pages and
+returns UTF-16 ranges in the original string. Return `false` to stop early.
+For reading views, use the same font, paragraph style and width, unlimited
+lines, top alignment and `.clip`. A paragraph imported with `.byCharWrapping`
+wraps at character boundaries. Choose a page large enough for a full line.
+
 ## Attach controls
 
 ```swift

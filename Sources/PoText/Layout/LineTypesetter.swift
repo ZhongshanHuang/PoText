@@ -6,7 +6,7 @@ protocol LineTypesetter: SendableMetatype {
     init(source: NSAttributedString, lineLimit: Int?)
     static func prefixLength(for source: NSAttributedString, in container: TextContainer) -> Int?
     static func addAttachment(_ metrics: AttachmentMetrics, to attributes: inout [NSAttributedString.Key: Any])
-    func line(at start: Int, width: CGFloat) -> any ShapedLine
+    func line(at start: Int, width: CGFloat, byCharacter: Bool) -> any ShapedLine
     func unwrappedLine(_ value: NSAttributedString) -> any ShapedLine
     func measureWidth(_ value: NSAttributedString) -> CGFloat
 }
@@ -62,8 +62,24 @@ protocol ShapedLine {
     var ascent: CGFloat { get }
     var descent: CGFloat { get }
     var length: Int { get }
+    func justified(to width: CGFloat) -> any ShapedLine
     func offset(alignment: NSTextAlignment, available: CGFloat) -> CGFloat
     func fragments(rect: CGRect, baseline: CGFloat, start: Int, string: NSString) -> [GlyphFragment]
+}
+
+extension ShapedLine {
+    func justified(to width: CGFloat) -> any ShapedLine { self }
+
+    func height(for style: PoText.ParagraphStyle) -> CGFloat {
+        let multiple = style.lineHeightMultiple ?? 1
+        return max(1, (ascent + descent) * (multiple > 0 ? multiple : 1))
+    }
+}
+
+extension PoText.ParagraphStyle {
+    func spacing(afterParagraph: Bool) -> CGFloat {
+        max(0, lineSpacing ?? 0) + (afterParagraph ? max(0, paragraphSpacing ?? 0) : 0)
+    }
 }
 
 final class AttachmentMetrics {
@@ -95,9 +111,11 @@ extension PoText {
             var attrs: [NSAttributedString.Key: Any] = [.font: font, .init("PoText.Run"): index]
             attrs[.kern] = type.kern
             attrs[.baselineOffset] = type.baselineOffset
-            if let direction = run.style.paragraph.writingDirection {
+            let paragraph = run.style.paragraph
+            if paragraph.writingDirection != nil || paragraph.wrapsByCharacter == true {
                 let p = NSMutableParagraphStyle()
-                p.baseWritingDirection = direction
+                p.baseWritingDirection = paragraph.writingDirection ?? .natural
+                if paragraph.wrapsByCharacter == true { p.lineBreakMode = .byCharWrapping }
                 attrs[.paragraphStyle] = p
             }
             if let attachment = run.attachment {

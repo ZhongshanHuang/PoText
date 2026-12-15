@@ -18,7 +18,7 @@ final class TextKit1Typesetter: LineTypesetter {
         attributes[.attachment] = attachment
     }
 
-    func line(at start: Int, width: CGFloat) -> any ShapedLine {
+    func line(at start: Int, width: CGFloat, byCharacter: Bool) -> any ShapedLine {
         // Reuse the native paragraph layout until an exclusion changes the line width.
         if let page, page.container.size.width == width, start >= page.start {
             return page.line(at: start - page.start)

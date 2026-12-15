@@ -34,6 +34,7 @@ extension PoText {
             style.typography.baselineOffset = attrs[.baselineOffset] as? CGFloat
             if let p = attrs[.paragraphStyle] as? NSParagraphStyle {
                 style.paragraph.alignment = p.alignment
+                if p.lineBreakMode == .byCharWrapping { style.paragraph.wrapsByCharacter = true }
                 style.paragraph.lineSpacing = p.lineSpacing
                 style.paragraph.paragraphSpacing = p.paragraphSpacing
                 style.paragraph.lineHeightMultiple = p.lineHeightMultiple
@@ -81,6 +82,7 @@ extension PoText {
             if style.paragraph != ParagraphStyle() {
                 let p = NSMutableParagraphStyle()
                 p.alignment = style.paragraph.alignment ?? .natural
+                if style.paragraph.wrapsByCharacter == true { p.lineBreakMode = .byCharWrapping }
                 p.baseWritingDirection = style.paragraph.writingDirection ?? .natural
                 p.lineSpacing = style.paragraph.lineSpacing ?? 0
                 p.paragraphSpacing = style.paragraph.paragraphSpacing ?? 0

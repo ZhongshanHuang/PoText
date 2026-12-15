@@ -27,6 +27,7 @@ extension PoText {
 
     public struct ParagraphStyle: Hashable, Sendable {
         public var alignment: NSTextAlignment?
+        public var wrapsByCharacter: Bool?
         public var lineSpacing: CGFloat?
         public var paragraphSpacing: CGFloat?
         public var lineHeightMultiple: CGFloat?
@@ -75,6 +76,7 @@ extension PoText {
             merge(\.typography.kern)
             merge(\.typography.baselineOffset)
             merge(\.paragraph.alignment)
+            merge(\.paragraph.wrapsByCharacter)
             merge(\.paragraph.lineSpacing)
             merge(\.paragraph.paragraphSpacing)
             merge(\.paragraph.lineHeightMultiple)
