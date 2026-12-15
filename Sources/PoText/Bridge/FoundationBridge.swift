@@ -59,17 +59,19 @@ extension PoText {
             style.typography.kern = attrs[.kern] as? CGFloat
             style.typography.baselineOffset = attrs[.baselineOffset] as? CGFloat
             if let p = attrs[.paragraphStyle] as? NSParagraphStyle {
-                style.paragraph.alignment = p.alignment
-                if p.lineBreakMode == .byCharWrapping { style.paragraph.wrapsByCharacter = true }
-                style.paragraph.lineSpacing = p.lineSpacing
-                style.paragraph.paragraphSpacing = p.paragraphSpacing
-                style.paragraph.lineHeightMultiple = p.lineHeightMultiple
-                style.paragraph.minimumLineHeight = p.minimumLineHeight
-                style.paragraph.maximumLineHeight = p.maximumLineHeight
-                style.paragraph.firstLineHeadIndent = p.firstLineHeadIndent
-                style.paragraph.headIndent = p.headIndent
-                style.paragraph.tailIndent = p.tailIndent
-                style.paragraph.writingDirection = p.baseWritingDirection
+                var paragraph = ParagraphStyle()
+                paragraph.alignment = p.alignment
+                if p.lineBreakMode == .byCharWrapping { paragraph.wrapsByCharacter = true }
+                paragraph.lineSpacing = p.lineSpacing
+                paragraph.paragraphSpacing = p.paragraphSpacing
+                paragraph.lineHeightMultiple = p.lineHeightMultiple
+                paragraph.minimumLineHeight = p.minimumLineHeight
+                paragraph.maximumLineHeight = p.maximumLineHeight
+                paragraph.firstLineHeadIndent = p.firstLineHeadIndent
+                paragraph.headIndent = p.headIndent
+                paragraph.tailIndent = p.tailIndent
+                paragraph.writingDirection = p.baseWritingDirection
+                style.paragraph = paragraph
             }
             style.paint.foregroundStyle = attrs.fill(.foregroundFill, color: .foregroundColor)
             style.paint.backgroundStyle = attrs.fill(.backgroundFill, color: .backgroundColor)
@@ -109,19 +111,20 @@ extension PoText {
             if case .dynamic(let name) = style.typography.font { attrs[.dynamicFont] = name.rawValue }
             attrs[.kern] = style.typography.kern
             attrs[.baselineOffset] = style.typography.baselineOffset
-            if style.paragraph != ParagraphStyle() {
+            let paragraph = style.paragraph
+            if paragraph != ParagraphStyle() {
                 let p = NSMutableParagraphStyle()
-                p.alignment = style.paragraph.alignment ?? .natural
-                if style.paragraph.wrapsByCharacter == true { p.lineBreakMode = .byCharWrapping }
-                p.baseWritingDirection = style.paragraph.writingDirection ?? .natural
-                p.lineSpacing = style.paragraph.lineSpacing ?? 0
-                p.paragraphSpacing = style.paragraph.paragraphSpacing ?? 0
-                p.lineHeightMultiple = style.paragraph.lineHeightMultiple ?? 0
-                p.minimumLineHeight = style.paragraph.minimumLineHeight ?? 0
-                p.maximumLineHeight = style.paragraph.maximumLineHeight ?? 0
-                p.firstLineHeadIndent = style.paragraph.firstLineHeadIndent ?? 0
-                p.headIndent = style.paragraph.headIndent ?? 0
-                p.tailIndent = style.paragraph.tailIndent ?? 0
+                p.alignment = paragraph.alignment ?? .natural
+                if paragraph.wrapsByCharacter == true { p.lineBreakMode = .byCharWrapping }
+                p.baseWritingDirection = paragraph.writingDirection ?? .natural
+                p.lineSpacing = paragraph.lineSpacing ?? 0
+                p.paragraphSpacing = paragraph.paragraphSpacing ?? 0
+                p.lineHeightMultiple = paragraph.lineHeightMultiple ?? 0
+                p.minimumLineHeight = paragraph.minimumLineHeight ?? 0
+                p.maximumLineHeight = paragraph.maximumLineHeight ?? 0
+                p.firstLineHeadIndent = paragraph.firstLineHeadIndent ?? 0
+                p.headIndent = paragraph.headIndent ?? 0
+                p.tailIndent = paragraph.tailIndent ?? 0
                 attrs[.paragraphStyle] = p.copy()
             }
             attrs.setFill(paint.foregroundStyle, key: .foregroundFill, color: .foregroundColor)

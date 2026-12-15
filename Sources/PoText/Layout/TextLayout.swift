@@ -183,7 +183,8 @@ extension PoText {
         }
 
         /// Reuse glyphs only with identical shaping inputs and run boundaries.
-        func restyled(_ value: PoText, environment: Environment) -> Layout {
+        func restyled(_ value: PoText, environment: Environment, in bounds: Container? = nil) -> Layout {
+            let container = bounds ?? self.container
             var newToken = token
             if let start = lines.last?.displayRange.lowerBound, !token.runs.isEmpty {
                 let base = value.runs[value.runIndex(at: start)].style

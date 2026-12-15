@@ -1,32 +1,6 @@
 import Dispatch
 import UIKit
 
-/// UIMenuController sends standard editing actions to the first responder.
-extension PoLabel {
-    public override var canBecomeFirstResponder: Bool {
-        if #unavailable(iOS 16.0) { return selectedRange != nil }
-        return super.canBecomeFirstResponder
-    }
-
-    public override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        if action == #selector(UIResponderStandardEditActions.copy(_:)) {
-            return isFirstResponder && selectedRange != nil
-        }
-        if action == #selector(UIResponderStandardEditActions.selectAll(_:)) {
-            return isFirstResponder && selection?.canSelectAll == true
-        }
-        return super.canPerformAction(action, withSender: sender)
-    }
-
-    public override func copy(_ sender: Any?) {
-        selection?.copySelection()
-    }
-
-    public override func selectAll(_ sender: Any?) {
-        selection?.selectAll()
-    }
-}
-
 @available(iOS, deprecated: 16.0)
 @MainActor
 final class LegacyEditMenuPresenter: NSObject, EditMenuPresenter {

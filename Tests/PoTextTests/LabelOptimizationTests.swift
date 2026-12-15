@@ -35,6 +35,70 @@ import UIKit
         #expect(label.displayedLayout?.text.runs == label.text.runs)
     }
 
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func fittedLayoutsReuseGlyphsAndRefreshActions(engine: PoText.LayoutEngine) throws {
+        let source = PoText("12345678901234567890").font(.system(size: 24))
+        let label = PoLabel(source, engine: engine)
+        label.frame = CGRect(x: 0, y: 0, width: 185, height: 48)
+        label.displaysAsynchronously = false
+        label.adjustsFontSizeToFitWidth = true
+        let measured = label.sizeThatFits(label.bounds.size)
+        label.layoutIfNeeded()
+        let first = try #require(label.snapshot)
+        #expect(first.fit != .original && first.layout.size == measured)
+
+        // A proposal for a different width must leave the displayed fit intact.
+        _ = label.sizeThatFits(CGSize(width: 640, height: 80))
+        var tapped = false
+        label.text = source.foregroundColor(.red).onTap { tapped = true }
+        label.bounds.size.height = 80
+        label.layoutIfNeeded()
+        let next = try #require(label.snapshot)
+        #expect(first.fit == next.fit)
+        #expect(next.layout.container.height == 80)
+        #expect(next.layout.text.runs.first?.style.paint.foreground == .red)
+        let shared = first.layout.lines.withUnsafeBufferPointer { original in
+            next.layout.lines.withUnsafeBufferPointer { $0.baseAddress == original.baseAddress }
+        }
+        #expect(shared)
+        let point = CGPoint(x: 5, y: 40)
+        #expect(label.interaction.begin(point, label: label, snapshot: next))
+        label.interaction.end()
+        #expect(tapped)
+        label.bounds.size.width = 640
+        label.layoutIfNeeded()
+        #expect(label.snapshot?.fit == .original)
+        #expect(label.displayedLayout?.text.runs.first?.style.typography.font == .system(size: 24))
+    }
+
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func expansionReusesFitAcrossPaintChanges(engine: PoText.LayoutEngine) throws {
+        let label = PoLabel("Line one\nLine two", engine: engine)
+        label.displaysAsynchronously = false
+        label.frame = CGRect(x: 0, y: 0, width: 180, height: 100)
+        label.expansion = .init(expand: PoText("More"), collapse: PoText("Less"))
+        label.isExpanded = true
+        let measured = label.sizeThatFits(label.bounds.size)
+        label.layoutIfNeeded()
+        #expect(label.snapshot?.fit == .expanded)
+        #expect(label.displayedLayout?.size == measured)
+        label.textColor = .blue
+        label.layoutIfNeeded()
+        #expect(label.displayedString == label.text.string + "Less")
+        #expect(label.displayedLayout?.text.runs.last?.style.paint.foreground == .blue)
+        label.isExpanded = false
+        label.layoutIfNeeded()
+        #expect(label.displayedString.hasSuffix("More"))
+        label.textColor = .red
+        label.layoutIfNeeded()
+        #expect(label.displayedLayout?.token.runs.first?.style.paint.foreground == .red)
+        label.text = PoText("Short")
+        label.isExpanded = true
+        label.layoutIfNeeded()
+        #expect(label.displayedString == "Short")
+        #expect(label.snapshot?.fit == .original)
+    }
+
     @Test func largeCanvasTilesAndRestoresBitmap() throws {
         let label = PoLabel(PoText("Test").foregroundColor(.black).onTap {}).verticalAlignment(.bottom)
         label.displaysAsynchronously = false

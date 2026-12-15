@@ -1,27 +1,5 @@
 import UIKit
 
-struct DisplaySnapshot: Sendable {
-    let source: PoText
-    let plan: RenderPlan
-    var layout: PoText.Layout { plan.layout }
-    enum Surface: Sendable {
-        case bitmap(UIImage)
-        case tiled
-    }
-
-    let surface: Surface
-    var image: UIImage? {
-        if case .bitmap(let image) = surface { return image }
-        return nil
-    }
-    let origin: CGPoint
-    let attachments: [PoText.AttachmentPlacement]
-
-    func hitTest(_ point: CGPoint) -> PoText.Hit? {
-        layout.hitTest(CGPoint(x: point.x - origin.x, y: point.y - origin.y))
-    }
-}
-
 struct RenderRequest: Sendable {
     let engine: PoText.LayoutEngine
     let text: PoText
@@ -30,18 +8,31 @@ struct RenderRequest: Sendable {
     let environment: PoText.Environment
     let alignment: PoText.VerticalAlignment
     let presentation: LabelPresentation
+    let cachedFit: LabelPresentation.Fit?
     let cached: PoText.Layout?
 
     var size: CGSize { CGSize(width: container.width, height: container.height) }
 
     var needsTiles: Bool { PoText.Renderer.exceedsBitmapLimit(size, scale: environment.scale) }
 
+    private func resolve(cancellable: Bool) -> (text: PoText, container: PoText.Container, fit: LabelPresentation.Fit) {
+        presentation.resolve(text.resolvingDefaults(defaults), in: container, engine: engine,
+                             environment: environment, cached: cachedFit, cancellable: cancellable)
+    }
+
+    func measure() -> (width: CGFloat, size: CGSize, fit: LabelPresentation.Fit) {
+        // Keep the bounded measurement path for ordinary labels. Only visible
+        // runs need their default attributes resolved.
+        if presentation.isDefault {
+            return (container.width, engine.measure(text, in: container, environment: environment, defaults: defaults), .original)
+        }
+        let (content, bounds, fit) = resolve(cancellable: false)
+        return (container.width, engine.measure(content, in: bounds, environment: environment), fit)
+    }
+
     func render() -> DisplaySnapshot? {
-        // Merge on the render worker. Synchronous size queries only resolve
-        // attributes for the ranges they actually measure.
-        let (content, bounds) = presentation.resolve(text.resolvingDefaults(defaults), in: container,
-                                                     engine: engine, environment: environment, cancellable: true)
-        let layout = cached?.restyled(content, environment: environment)
+        let (content, bounds, fit) = resolve(cancellable: true)
+        let layout = cached?.restyled(content, environment: environment, in: bounds)
             ?? engine.layoutForWorker(content, in: bounds, environment: environment)
         guard !Task.isCancelled else { return nil }
         let extra = max(0, size.height - layout.size.height)
@@ -60,7 +51,7 @@ struct RenderRequest: Sendable {
             surface = .bitmap(image)
         }
         guard !Task.isCancelled else { return nil }
-        return DisplaySnapshot(source: text, plan: plan, surface: surface, origin: origin, attachments: layout.attachments)
+        return DisplaySnapshot(source: text, fit: fit, plan: plan, surface: surface, origin: origin, attachments: layout.attachments)
     }
 }
 

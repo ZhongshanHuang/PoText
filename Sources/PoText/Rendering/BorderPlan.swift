@@ -67,7 +67,7 @@ struct BorderPlan: Sendable {
         for series in [blocks, inline] {
             for entry in series.overlapping(rows) {
                 if Task.isCancelled { return }
-                BorderRenderer.drawBorderRects(in: context, border: entry.border, rects: [entry.rect])
+                BorderRenderer.draw(entry.border, rect: entry.rect, in: context)
             }
         }
     }

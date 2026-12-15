@@ -29,6 +29,7 @@ struct HighlightDrawing {
 
     private(set) var groups = [Group]()
     private(set) var bounds = CGRect.null
+    var needsRedraw: Bool { !paintOverrides.isEmpty }
     private var paintOverrides = [Int: Int]()
 
     init(layout: PoText.Layout, hit: PoText.Hit, fallback: PoText.HighlightStyle, viewport: CGRect) {

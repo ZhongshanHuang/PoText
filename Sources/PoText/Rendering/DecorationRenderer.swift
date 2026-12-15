@@ -16,8 +16,7 @@ enum DecorationRenderer {
             ctx.setLineWidth(thickness)
             ctx.setLineCap(.butt)
             ctx.beginPath()
-            let pattern = PoText.LineStyle(rawValue: style.rawValue & PoText.LineStyle.patternMask.rawValue)
-            BorderRenderer.setLinePattern(in: ctx, style: pattern, width: thickness, phase: 0)
+            ctx.setLinePattern(.init(rawValue: style.rawValue), width: thickness)
 
             func segment(_ rect: CGRect) {
                 guard !rect.isNull, rect.width > 0 else { return }

@@ -2,13 +2,6 @@ import UIKit
 
 @MainActor
 public final class PoLabel: UIView {
-    public struct ActionContext {
-        public let label: PoLabel
-        public let hit: PoText.Hit
-        public let text: PoText
-        public var selectedString: String { (text.string as NSString).substring(with: NSRange(hit.utf16Range)) }
-    }
-
     /// The engine used for measurement and layout throughout this label's lifetime.
     public let engine: PoText.LayoutEngine
 
@@ -48,14 +41,7 @@ public final class PoLabel: UIView {
     public var isSelectable = false {
         didSet { if isSelectable != oldValue { configureSelection() } }
     }
-    private var menuProvider: (@MainActor (PoText, [UIMenuElement]) -> UIMenu)?
-
-    /// Customize the selection menu. On iOS 15 the label offers the system Copy and Select All actions.
-    @available(iOS 16.0, *)
-    public var editMenuProvider: (@MainActor (PoText, [UIMenuElement]) -> UIMenu)? {
-        get { menuProvider }
-        set { menuProvider = newValue }
-    }
+    var menuProvider: (@MainActor (PoText, [UIMenuElement]) -> UIMenu)?
 
     var selection: TextSelection?
 
@@ -73,8 +59,7 @@ public final class PoLabel: UIView {
     public var defaultStyle = PoText.Style() {
         didSet {
             guard defaultStyle != oldValue else { return }
-            invalidate(geometry: defaultStyle.typography != oldValue.typography ||
-                       defaultStyle.paragraph != oldValue.paragraph)
+            invalidate(geometry: !defaultStyle.hasSameGeometry(as: oldValue))
         }
     }
 
@@ -107,37 +92,14 @@ public final class PoLabel: UIView {
     private var needsRender = true
     private var lastSize = CGSize.zero
     var trackingAction = false
-    private let bitmap = CALayer()
-    private var tiles: TiledTextLayer?
-    var textSurface: CALayer { tiles ?? bitmap }
+    private var surface = TextSurface()
+    var textSurface: CALayer { surface.layer }
 
     public init(_ text: PoText = PoText(), engine: PoText.LayoutEngine = .coreText, frame: CGRect = .zero) {
         self.engine = engine
         self.text = text
         super.init(frame: frame)
         setup()
-    }
-
-    public convenience init(_ string: String, engine: PoText.LayoutEngine = .coreText) {
-        self.init(PoText(string), engine: engine)
-    }
-    public convenience init(engine: PoText.LayoutEngine = .coreText, @PoTextBuilder _ content: () -> PoText) {
-        self.init(content(), engine: engine)
-    }
-
-    public convenience init(_ text: PoText = PoText(), defaultStyle: PoText.Style,
-                            engine: PoText.LayoutEngine = .coreText, frame: CGRect = .zero) {
-        self.init(text, engine: engine, frame: frame)
-        self.defaultStyle = defaultStyle
-    }
-
-    public convenience init(_ string: String, defaultStyle: PoText.Style, engine: PoText.LayoutEngine = .coreText) {
-        self.init(PoText(string), defaultStyle: defaultStyle, engine: engine)
-    }
-
-    public convenience init(defaultStyle: PoText.Style, engine: PoText.LayoutEngine = .coreText,
-                            @PoTextBuilder _ content: () -> PoText) {
-        self.init(content(), defaultStyle: defaultStyle, engine: engine)
     }
 
     public required init?(coder: NSCoder) {
@@ -149,7 +111,7 @@ public final class PoLabel: UIView {
 
     private func setup() {
         accessibilityTraits = .staticText
-        layer.addSublayer(bitmap)
+        layer.addSublayer(surface.layer)
         clipsToBounds = true
         setNeedsLayout()
     }
@@ -163,8 +125,6 @@ public final class PoLabel: UIView {
         cache.adopt(layout, engine: engine, defaults: defaultStyle, environment: .init(traits: traitCollection))
     }
 
-    public func hitTestText(at point: CGPoint) -> PoText.Hit? { snapshot?.hitTest(point) }
-
     public override func didMoveToWindow() {
         super.didMoveToWindow()
         if window == nil {
@@ -173,22 +133,19 @@ public final class PoLabel: UIView {
         }
     }
 
+    private func request(for size: CGSize) -> RenderRequest {
+        RenderRequest(engine: engine, text: text, defaults: defaultStyle, container: configuration.container(size),
+                      environment: .init(traits: traitCollection), alignment: verticalAlignment,
+                      presentation: presentation, cachedFit: cache.fit(for: size.width),
+                      cached: cache.reusableLayout(for: size))
+    }
+
     public override func sizeThatFits(_ size: CGSize) -> CGSize {
         let width = size.width > 0 && size.width.isFinite ? size.width : 1_000_000
         if let size = cache.measuredSize(for: width) { return size }
-        let container = configuration.container(CGSize(width: width, height: CGFloat.infinity))
-        let environment = PoText.Environment(traits: traitCollection)
-        let options = presentation
-        let result: CGSize
-        if options.isDefault {
-            result = engine.measure(text, in: container, environment: environment, defaults: defaultStyle)
-        } else {
-            let (content, bounds) = options.resolve(text.resolvingDefaults(defaultStyle), in: container,
-                                                    engine: engine, environment: environment, cancellable: false)
-            result = engine.measure(content, in: bounds, environment: environment)
-        }
-        cache.measurement = (width, result)
-        return result
+        let result = request(for: CGSize(width: width, height: CGFloat.infinity)).measure()
+        cache.measurement = result
+        return result.size
     }
 
     public override var intrinsicContentSize: CGSize { sizeThatFits(bounds.size) }
@@ -224,14 +181,9 @@ public final class PoLabel: UIView {
         if lastSize != size { commit(nil) }
         lastSize = size
         needsRender = false
-        let environment = PoText.Environment(traits: traitCollection)
-        let request = RenderRequest(engine: engine, text: text, defaults: defaultStyle,
-                                    container: configuration.container(size), environment: environment,
-                                    alignment: verticalAlignment, presentation: presentation,
-                                    cached: presentation.isDefault ? cache.reusableLayout(for: size) : nil)
-        coordinator.submit(request, async: displaysAsynchronously) { [weak self] result in
+        coordinator.submit(request(for: size), async: displaysAsynchronously) { [weak self] result in
             guard let self, self.bounds.size == size else { return }
-            self.cache.layout = result?.layout
+            self.cache.record(result)
             self.commit(result)
         }
     }
@@ -241,18 +193,7 @@ public final class PoLabel: UIView {
         clearSelection()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        bitmap.frame = bounds
-        tiles?.removeFromSuperlayer()
-        tiles = nil
-        bitmap.contentsScale = value?.image?.scale ?? 1
-        bitmap.contents = value?.image?.cgImage
-        if let value, case .tiled = value.surface {
-            let tiled = TiledTextLayer(snapshot: value)
-            tiled.frame = bounds
-            layer.insertSublayer(tiled, above: bitmap)
-            tiles = tiled
-            tiled.setNeedsDisplay()
-        }
+        surface.display(value, in: bounds)
         textElement = nil
         displayRevision &+= 1
         snapshot = value

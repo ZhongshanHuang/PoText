@@ -57,9 +57,11 @@ geometry.
    typography, paragraph and paint values, optional interactions, and optional
    image or hosted attachment metadata. Views and layers stay on the main
    actor. Immutable handler references travel with the text and can only be
-   invoked on the main actor. Paint stores borders and shadows indirectly.
-   Only a nonempty effect allocates storage. Copies share immutable values,
-   and changing a nested field replaces the effect in that copy.
+   invoked on the main actor. Paragraphs, actions, highlight styles, attachments
+   and optional paint effects use indirect storage. Empty values need no heap
+   allocation. Copies share immutable values. A nested write replaces the
+   value in that copy. Paragraph modifiers, paragraph default merging and
+   action modifiers reuse one result across consecutive equal inputs.
 2. PoText.LayoutEngine resolves fonts for the supplied traits. Core Text uses
    run delegates for attachment metrics. TextKit 1 uses NSTextAttachment bounds.
    Measurement shares the same line and truncation decisions and skips glyph
@@ -141,9 +143,7 @@ widths draw only the outline. Unspecified decoration and stroke colors
 use the first stop.
 
 Gradient payloads and the optional stroke descriptor use indirect storage.
-Solid foregrounds and backgrounds keep their UIColor inline. With Swift 6.4.2
-on the arm64 iOS 27.0 simulator, the array stride of PoText.Run was 320 bytes
-in Debug. This excludes referenced storage for effects and gradient stops.
+Solid foregrounds and backgrounds keep their UIColor inline.
 
 ## Pagination
 
@@ -208,17 +208,18 @@ The label stores a single width measurement and the latest reusable layout.
 `display(_:)` adopts the text and configuration. It reuses precomputed geometry
 only when the engine, environment, resolved geometry and size constraints match.
 PoLabel and the layout engine share `PoText.Container.Configuration`. Labels start with
-`.singleLine` and containers with `.unlimited`. LabelLayoutCache owns measurement
-and geometry reuse. Measurement inherits defaultStyle only in the ranges
-needed for typesetting. The render request resolves the displayed text on its
-worker, or inline for synchronous display. Paint-only changes keep the glyphs.
+`.singleLine` and containers with `.unlimited`. RenderRequest captures the same
+inputs for measurement and display. Ordinary labels resolve defaultStyle only
+for the ranges needed during measurement. Display resolves the content on
+the render worker, or inline for synchronous display.
 The original text remains available for reflow after resizing.
 A label measures height with an unconstrained height proposal, and renders
 with its actual bounds. A size query never replaces the displayed snapshot.
 
 The main actor coalesces changes in layoutSubviews. RenderCoordinator cancels
 superseded requests and verifies their generation before commit. The view also
-checks its current size. The drawing surface, origin, hit map and hosted attachments
+checks its current size. TextSurface switches between bitmap and tiled layers.
+The drawing surface, origin, hit map and hosted attachments
 change in the same main-actor commit. When the previous image remains visible,
 touches consult that image's snapshot. Clearing content, changing size during
 layout or opting into clearsBeforeDisplay removes the previous presentation.
@@ -228,8 +229,11 @@ trigger a tap.
 Expansion and single-line fitting share a presentation step for measurement
 and display. The fitting probe uses clipping and unlimited height to detect
 width overflow. It checks the minimum scale before searching for the largest
-fitting scale, with at most ten bisections. Labels using these options rebuild
-geometry when presenting changes. Other labels retain the direct cache path.
+fitting scale, with at most ten bisections. LabelLayoutCache stores the decision
+(original, scaled or expanded) with both the last measurement and the reusable
+layout. A query at a different width leaves the displayed decision intact.
+Changes to paint or handlers reuse compatible glyphs and apply the decision
+to the current content. Changes to geometry or fitting options clear both entries.
 
 The committed snapshot also retains the original value for selection.
 A long press on a selectable label maps a visible cluster to a source word
@@ -238,6 +242,7 @@ drag updates the range using visible clusters, and Select All includes the
 full source. Selection layers and menu state are cleared on replacement.
 An explicit long-press action owns the touch even when selection is enabled.
 
+Press tracking, highlights, selection and edit menus live in `UIKit/Interaction`.
 TextSelection owns the selection range, handles and editing actions.
 On iOS 15, PoLabel becomes first responder for the shared UIMenuController
 and exposes Copy and Select All. On iOS 16 and later, UIEditMenuInteraction
@@ -351,3 +356,46 @@ indirect effects. Full input conversion still costs about 5.7 ms at 4,096
 runs. The largest gains apply to bounded layouts that can skip hidden runs.
 These diagnostics do not measure full-document throughput, device memory
 peaks or interactive frame rates.
+
+### Run storage and label fitting
+
+The following comparison uses the same `ArchitectureTests` diagnostics on
+`b00613b` and the refactored library. Both runs used Release with
+`POTEXT_COMPARE_LAYOUT` on the arm64 iOS 27.2 simulator. Each entry reports
+the median of nine samples. The array stride of `Run` fell from 400 to 192
+bytes and `Style` from 304 to 152 bytes. `Paint` stayed at 96 bytes.
+
+`runStorage` measures the process-wide change in malloc bytes in use while
+holding one result after draining an autorelease pool. This includes referenced
+allocations and array capacity. The first three cases apply `.body.lineSpacing(2)`
+to an existing text. The fourth applies tap and long-press handlers to an
+existing text. The final two build a new text by appending fragments.
+
+| 4,096 runs | Before (bytes) | After (bytes) |
+|---|---:|---:|
+| No paragraph overrides | 1,654,784 | 803,008 |
+| Shared paragraph overrides | 1,654,784 | 803,008 |
+| Different indent on each run | 1,654,848 | 1,589,312 |
+| Shared handlers | 1,654,912 | 802,992 |
+| Independent tap handlers | 2,383,872 | 1,531,904 |
+| Placeholder attachments | 2,121,728 | 1,335,296 |
+
+`presentationCosts` measures 50 synchronous Core Text cycles at 185 pt width.
+Each cycle changes the color, measures and displays the label. The fresh case
+also resets the line limit to invalidate geometry. The final two rows come
+from the 4,096-run `runDensity` case above and time one call each.
+
+| Workload | Before (ms) | After (ms) |
+|---|---:|---:|
+| Plain, fresh | 8.34 | 8.40 |
+| Plain, color only | 2.41 | 2.49 |
+| Single-line fitting, fresh | 16.64 | 10.06 |
+| Single-line fitting, color only | 9.62 | 2.42 |
+| Expanded, fresh | 9.08 | 8.98 |
+| Expanded, color only | 7.50 | 6.33 |
+| Single-line layout | 0.336 | 0.346 |
+| First page | 0.595 | 0.662 |
+
+Fitting benefits most from avoiding repeated probes. Small timing changes
+in ordinary layout and pagination can vary between runs. These diagnostics
+exclude peak resident memory and device frame rates.

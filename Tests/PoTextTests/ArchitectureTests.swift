@@ -1,3 +1,4 @@
+import Darwin
 import Testing
 import UIKit
 @testable import PoText
@@ -29,6 +30,42 @@ struct ArchitectureTests {
         label.font = nil
         label.textColor = nil
         #expect(label.defaultStyle == PoText.Style().alignment(.right))
+    }
+
+    @Test func sharedParagraphsKeepValueSemantics() {
+        let original = PoText {
+            PoText("a").foregroundColor(.blue)
+            PoText("b").foregroundColor(.red)
+            PoText("c").headIndent(12)
+        }.lineHeight(24).paragraphSpacing(4)
+        let changed = original.applying(in: 1..<2) { $0.lineHeight(32) }
+        #expect(original.runs.allSatisfy { $0.style.paragraph.minimumLineHeight == 24 })
+        #expect(changed.runs.map { $0.style.paragraph.maximumLineHeight } == [24, 32, 24])
+        let resolved = changed.resolvingDefaults(.body.headIndent(8).lineSpacing(3))
+        #expect(resolved.runs.map { $0.style.paragraph.headIndent } == [8, 8, 12])
+        #expect(resolved.runs.allSatisfy { $0.style.paragraph.lineSpacing == 3 && $0.style.paragraph.paragraphSpacing == 4 })
+        var cleared = PoText.Style.body.lineSpacing(3)
+        cleared.paragraph.lineSpacing = nil
+        #expect(cleared == .body)
+        #expect(Set([cleared, .body]).count == 1)
+        #expect(!original.hasSameGeometry(as: changed))
+    }
+
+    @Test func sharedLongPressPreservesLocalActions() throws {
+        let url = try #require(URL(string: "https://example.com/read"))
+        let source = PoText {
+            PoText("a").link(url)
+            PoText("b").link(url).foregroundColor(.blue)
+            PoText("c").onTap {}
+            PoText("d").onTap {}
+        }
+        let result = source.onLongPress {}
+        let press = try #require(result.runs.first?.action?.longPress)
+        #expect(result.runs.allSatisfy { $0.action?.longPress === press })
+        #expect(source.runs.allSatisfy { $0.action?.longPress == nil })
+        #expect(result.runs.map { $0.action?.link } == [url, url, nil, nil])
+        #expect(result.runs.map { $0.action?.tap } == source.runs.map { $0.action?.tap })
+        #expect(result.runs[2].action != result.runs[3].action)
     }
 
     @Test func indirectPaintKeepsValueSemantics() {
@@ -174,6 +211,75 @@ struct ArchitectureTests {
         return samples.sorted()[4]
     }
 
+    @Test func presentationCosts() {
+        let size = CGSize(width: 185, height: 48)
+        for mode in ["plain", "scale", "expand"] {
+            let label = PoLabel("12345678901234567890").font(.system(size: 24))
+            label.displaysAsynchronously = false
+            label.frame.size = size
+            if mode == "scale" { label.adjustsFontSizeToFitWidth = true }
+            if mode == "expand" {
+                label.expansion = .init(expand: PoText("More"), collapse: PoText("Less"))
+                label.isExpanded = true
+                label.frame.size.height = 180
+            }
+            func render(_ fresh: Bool) -> Int {
+                for index in 0..<50 {
+                    if fresh { label.lineLimit = 1 }
+                    label.textColor = index.isMultiple(of: 2) ? .blue : .red
+                    _ = label.sizeThatFits(size)
+                    label.layoutIfNeeded()
+                }
+                return label.numberOfVisibleLines
+            }
+            _ = render(true)
+            print("Presentation", mode, "50x ms, measure + display", medianMS { render(true) },
+                  "paint only", medianMS { render(false) })
+        }
+    }
+
+    // Process-wide heap deltas are diagnostics only, never correctness thresholds.
+    @Test func runStorage() {
+        func heapBytes() -> Int {
+            var stats = malloc_statistics_t()
+            malloc_zone_statistics(nil, &stats)
+            return Int(stats.size_in_use)
+        }
+        var source = PoText()
+        for i in 0..<4096 {
+            source.append(PoText("Aa ").foregroundColor(i.isMultiple(of: 2) ? .blue : .red))
+        }
+        let shared = source.lineHeight(24).firstLineHeadIndent(16)
+        let unique = PoText {
+            for i in 0..<4096 { PoText("Aa ").headIndent(CGFloat(i)) }
+        }
+        func report(_ name: String, _ make: () -> PoText) {
+            func retainedBytes() -> Int {
+                let before = heapBytes()
+                let text = autoreleasepool(invoking: make)
+                return withExtendedLifetime(text) { heapBytes() - before }
+            }
+            _ = retainedBytes()
+            let samples = (0..<9).map { _ in retainedBytes() }
+            print("Heap delta 4096", name, samples.sorted()[4])
+        }
+        for (name, input) in [("plain", source), ("shared", shared), ("unique", unique)] {
+            report(name) { input.resolvingDefaults(.body.lineSpacing(2)) }
+        }
+        report("shared action") { source.onTap {}.onLongPress {} }
+        report("unique actions") {
+            var text = PoText()
+            for _ in 0..<4096 { text.append(PoText("Aa ").onTap {}) }
+            return text
+        }
+        report("attachments") {
+            var text = PoText()
+            let cell = PoText.Attachment(.placeholder, size: CGSize(width: 20, height: 20))
+            for _ in 0..<4096 { text.append(.attachment(cell)) }
+            return text
+        }
+    }
+
     @Test func runDensity() {
         print("Stride in bytes", MemoryLayout<PoText.Run>.stride, MemoryLayout<PoText.Style>.stride,
               MemoryLayout<PoText.Paint>.stride)
@@ -199,6 +305,12 @@ struct ArchitectureTests {
             }
             print("Runs", count, "ms, bridge", bridge, "measure", measure, "layout", layout, "first page", firstPage)
             if count == 4096 {
+                let paragraph = text.lineHeight(24).firstLineHeadIndent(16)
+                let defaults = PoText.Style.body.lineSpacing(2)
+                let styled = medianMS { text.lineHeight(24).firstLineHeadIndent(16).runs.count }
+                let merged = medianMS { paragraph.resolvingDefaults(defaults).runs.count }
+                let styledBridge = medianMS { paragraph.typesettingString(environment, using: CoreTextTypesetter.self).length }
+                print("Paragraph 4096 ms, style", styled, "merge", merged, "bridge", styledBridge)
                 let label = PoLabel()
                 for useDefault in [false, true] {
                     if useDefault { label.defaultStyle = .body }

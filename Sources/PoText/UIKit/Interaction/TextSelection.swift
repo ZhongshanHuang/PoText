@@ -1,18 +1,5 @@
 import UIKit
 
-extension PoLabel {
-    /// UTF-16 offsets in the committed source, excluding expansion and truncation tokens.
-    public var selectedRange: Range<Int>? { selection?.range }
-    public var selectedText: PoText? { selection?.selectedText }
-
-    public func clearSelection() { selection?.clear() }
-
-    func configureSelection() {
-        selection?.detach()
-        selection = isSelectable || isCopyable ? TextSelection(self) : nil
-    }
-}
-
 /// Installed only for labels that opt into copy or selection. Selection lives in
 /// source coordinates and is discarded when the displayed snapshot changes.
 @MainActor

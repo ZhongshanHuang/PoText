@@ -21,8 +21,15 @@ extension PoText {
 
         func measure(_ text: PoText, in container: Container, environment: Environment,
                      defaults: PoText.Style) -> CGSize {
-            LayoutBuilder(engine: self, container: container, cancellable: false)
-                .make(text, environment: environment, measuring: true, defaults: defaults == .init() ? nil : defaults).size
+            make(text, container, environment, measuring: true, defaults: defaults == .init() ? nil : defaults).size
+        }
+
+        /// Probe width and line count without shaping a truncation token or retaining glyphs.
+        func fits(_ text: PoText, in container: Container, environment: Environment, cancellable: Bool) -> Bool {
+            var probe = container
+            probe.height = .infinity
+            probe.truncation = .clip
+            return !make(text, probe, environment, measuring: true, cancellable: cancellable).isTruncated
         }
 
         public func layout(_ text: PoText, in container: Container,
@@ -37,9 +44,10 @@ extension PoText {
         }
 
         private func make(_ text: PoText, _ container: Container,
-                          _ environment: Environment, measuring: Bool, cancellable: Bool = false) -> Layout {
+                          _ environment: Environment, measuring: Bool, cancellable: Bool = false,
+                          defaults: Style? = nil) -> Layout {
             LayoutBuilder(engine: self, container: container, cancellable: cancellable)
-                .make(text, environment: environment, measuring: measuring)
+                .make(text, environment: environment, measuring: measuring, defaults: defaults)
         }
     }
 

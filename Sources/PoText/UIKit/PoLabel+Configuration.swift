@@ -1,6 +1,28 @@
 import UIKit
 
 extension PoLabel {
+    public convenience init(_ string: String, engine: PoText.LayoutEngine = .coreText) {
+        self.init(PoText(string), engine: engine)
+    }
+    public convenience init(engine: PoText.LayoutEngine = .coreText, @PoTextBuilder _ content: () -> PoText) {
+        self.init(content(), engine: engine)
+    }
+
+    public convenience init(_ text: PoText = PoText(), defaultStyle: PoText.Style,
+                            engine: PoText.LayoutEngine = .coreText, frame: CGRect = .zero) {
+        self.init(text, engine: engine, frame: frame)
+        self.defaultStyle = defaultStyle
+    }
+
+    public convenience init(_ string: String, defaultStyle: PoText.Style, engine: PoText.LayoutEngine = .coreText) {
+        self.init(PoText(string), defaultStyle: defaultStyle, engine: engine)
+    }
+
+    public convenience init(defaultStyle: PoText.Style, engine: PoText.LayoutEngine = .coreText,
+                            @PoTextBuilder _ content: () -> PoText) {
+        self.init(content(), defaultStyle: defaultStyle, engine: engine)
+    }
+
     /// Defaults fill missing attributes. Set a property to nil to clear its override.
     public var font: PoText.Font? {
         get { defaultStyle.typography.font }

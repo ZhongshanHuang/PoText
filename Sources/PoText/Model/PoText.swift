@@ -38,11 +38,21 @@ public struct PoText: Sendable, PoTextStyling {
         /// Offsets in the source string, in UTF-16 code units.
         public internal(set) var utf16Range: Range<Int>
         public internal(set) var style: Style
-        public internal(set) var action: Action?
-        var highlight = IndirectEffect<HighlightStyle>()
+        fileprivate var actionStorage = IndirectValue<Action>()
+        fileprivate var highlight = IndirectValue<HighlightStyle>()
+        private var attachmentStorage = IndirectValue<Attachment>()
+
+        public var action: Action? { actionStorage.value }
         /// A missing style inherits the label's default when pressed.
         public var highlightStyle: HighlightStyle? { highlight.value }
-        public internal(set) var attachment: Attachment?
+        public var attachment: Attachment? { attachmentStorage.value }
+
+        init(utf16Range: Range<Int>, style: Style, action: Action? = nil, attachment: Attachment? = nil) {
+            self.utf16Range = utf16Range
+            self.style = style
+            actionStorage.value = action
+            attachmentStorage.value = attachment
+        }
     }
 
     // String and Array provide copy-on-write. Never normalize the source: offsets
@@ -59,11 +69,6 @@ public struct PoText: Sendable, PoTextStyling {
     public init(style: Style = .init(), @PoTextBuilder _ builder: () -> PoText) {
         self = builder()
         self = resolvingDefaults(style)
-    }
-
-    func resolvingDefaults(_ defaults: Style) -> Self {
-        guard defaults != .init() else { return self }
-        return updatingStyle { $0 = defaults.overlay($0) }
     }
 
     /// Discard the hard break and subsequent lines. Keep offsets and actions
@@ -93,7 +98,7 @@ public struct PoText: Sendable, PoTextStyling {
         string.append(fragment.string)
         for var run in fragment.runs {
             run.utf16Range = (offset + run.utf16Range.lowerBound)..<(offset + run.utf16Range.upperBound)
-            if let last = runs.last, last.style == run.style, last.action == run.action, last.highlight == run.highlight,
+            if let last = runs.last, last.style == run.style, last.actionStorage == run.actionStorage, last.highlight == run.highlight,
                last.attachment == nil, run.attachment == nil {
                 runs[runs.count - 1].utf16Range = last.utf16Range.lowerBound..<run.utf16Range.upperBound
             } else {
@@ -113,25 +118,26 @@ public struct PoText: Sendable, PoTextStyling {
     /// Applies to taps, long presses and links in either modifier order.
     public func highlightStyle(_ style: HighlightStyle) -> Self {
         var copy = self
-        let shared = IndirectEffect<HighlightStyle>.some(style)
+        let shared = IndirectValue<HighlightStyle>.some(style)
         for index in copy.runs.indices { copy.runs[index].highlight = shared }
         return copy
     }
 
     func updatingAction(_ update: (inout Action) -> Void) -> Self {
         var copy = self
+        var actions = IndirectValue<Action>.Transform()
         for index in copy.runs.indices {
-            var action = copy.runs[index].action ?? Action()
-            update(&action)
-            copy.runs[index].action = action
+            copy.runs[index].actionStorage = actions.apply(runs[index].actionStorage) { input in
+                var action = input.value ?? Action()
+                update(&action)
+                return .some(action)
+            }
         }
         return copy
     }
 
     public static func attachment(_ attachment: Attachment) -> Self {
-        var text = Self("\u{fffc}")
-        text.runs[0].attachment = attachment
-        return text
+        Self(string: "\u{fffc}", runs: [Run(utf16Range: 0..<1, style: .init(), attachment: attachment)])
     }
 
     /// Return a fresh view for each visible occurrence. Layout uses only the supplied size.
@@ -164,8 +170,7 @@ public struct PoText: Sendable, PoTextStyling {
     // UTF-16 cluster boundaries. Changes to handlers or paint alone are cheap.
     func hasSameGeometry(as other: Self) -> Bool {
         string.utf8.elementsEqual(other.string.utf8) && runs.elementsEqual(other.runs) {
-            $0.utf16Range == $1.utf16Range && $0.style.typography == $1.style.typography &&
-            $0.style.paragraph == $1.style.paragraph &&
+            $0.utf16Range == $1.utf16Range && $0.style.hasSameGeometry(as: $1.style) &&
             $0.attachment?.size == $1.attachment?.size && $0.attachment?.alignment == $1.attachment?.alignment
         }
     }

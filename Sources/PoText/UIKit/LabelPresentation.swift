@@ -22,55 +22,62 @@ struct LabelPresentation: Sendable {
 
     var isDefault: Bool { expansion == nil && minimumScale == nil }
 
+    /// Only geometry is reused. Paint, attachments and handlers always come from the current source.
+    enum Fit: Equatable, Sendable {
+        case original
+        case scaled(CGFloat)
+        case expanded
+    }
+
     func resolve(_ source: PoText, in container: PoText.Container, engine: PoText.LayoutEngine,
-                 environment: PoText.Environment, cancellable: Bool) -> (PoText, PoText.Container) {
-        guard !isDefault, let last = source.runs.last else { return (source, container) }
-        var content = source
-        var bounds = container
-        var probe = container
-        probe.height = .infinity
-        probe.truncation = .clip
-        let builder = LayoutBuilder(engine: engine, container: probe, cancellable: cancellable)
-        func fits(_ value: PoText) -> Bool {
-            !builder.make(value, environment: environment, measuring: true).isTruncated
-        }
-        if let minimumScale, container.lineLimit == 1, minimumScale < 1,
-           source.string.rangeOfCharacter(from: .newlines) == nil, !fits(source) {
-            func scaled(_ scale: CGFloat) -> PoText {
-                source.updatingStyle { style in
-                    let font = (style.typography.font ?? .system(size: 17)).resolve(in: environment.traits)
-                    style.typography.font = .fixed(font.withSize(max(0.1, font.pointSize * scale)))
-                }
+                 environment: PoText.Environment, cached: Fit?, cancellable: Bool)
+        -> (text: PoText, container: PoText.Container, fit: Fit) {
+        guard !isDefault, let last = source.runs.last else { return (source, container, .original) }
+
+        func scaled(_ scale: CGFloat) -> PoText {
+            source.updatingStyle { style in
+                let font = (style.typography.font ?? .system(size: 17)).resolve(in: environment.traits)
+                style.typography.font = .fixed(font.withSize(max(0.1, font.pointSize * scale)))
             }
-            var lower = minimumScale
+        }
+
+        func chooseFit() -> Fit {
+            let canExpand = expanded && expansion != nil && (container.lineLimit ?? 0) > 0
+            let minimum = minimumScale ?? 1
+            let canShrink = minimum < 1 && container.lineLimit == 1 &&
+                source.string.rangeOfCharacter(from: .newlines) == nil
+            func fits(_ text: PoText) -> Bool {
+                engine.fits(text, in: container, environment: environment, cancellable: cancellable)
+            }
+            guard canExpand || canShrink, !fits(source) else { return .original }
+            guard canShrink else { return .expanded }
+            guard fits(scaled(minimum)) else { return canExpand ? .expanded : .scaled(minimum) }
+
+            var lower = minimum
             var upper: CGFloat = 1
-            content = scaled(lower)
-            if fits(content) {
-                for _ in 0..<10 {
-                    if cancellable && Task.isCancelled { break }
-                    let mid = (lower + upper) / 2
-                    let candidate = scaled(mid)
-                    if fits(candidate) {
-                        lower = mid
-                        content = candidate
-                    } else {
-                        upper = mid
-                    }
-                }
+            for _ in 0..<10 {
+                if cancellable && Task.isCancelled { break }
+                let mid = (lower + upper) / 2
+                if fits(scaled(mid)) { lower = mid } else { upper = mid }
             }
+            return .scaled(lower)
         }
-        if let expansion, let limit = container.lineLimit, limit > 0 {
-            if !expanded {
-                bounds.truncation = .tail(expansion.expand)
-            } else if !fits(content) {
+
+        let fit = cached ?? chooseFit()
+        var bounds = container
+        var content = source
+        if case .scaled(let scale) = fit { content = scaled(scale) }
+        if let expansion, (container.lineLimit ?? 0) > 0 {
+            if fit == .expanded {
                 bounds.lineLimit = nil
-                content = source
                 if let collapse = expansion.collapse {
                     bounds.truncation = .tail(collapse)
                     content.append(collapse.firstLineToken(inheriting: last.style))
                 }
+            } else if !expanded {
+                bounds.truncation = .tail(expansion.expand)
             }
         }
-        return (content, bounds)
+        return (content, bounds, fit)
     }
 }

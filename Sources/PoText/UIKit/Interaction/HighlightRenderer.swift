@@ -29,7 +29,7 @@ final class HighlightRenderer {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
 
-        if drawing.groups.contains(where: \.needsRedraw) {
+        if drawing.needsRedraw {
             // Align the cutout with the original bitmap's pixel grid. Never allocate
             // a document-sized image for a press on a large tiled label.
             let scale = snapshot.layout.environment.scale
@@ -116,16 +116,5 @@ final class HighlightRenderer {
         }
         layers.removeAll()
         CATransaction.commit()
-    }
-}
-
-private extension DisplaySnapshot {
-    func patch(in rect: CGRect, highlight: HighlightDrawing?) -> CGImage? {
-        if highlight == nil, let image {
-            let pixels = rect.applying(.init(scaleX: image.scale, y: image.scale))
-            return image.cgImage?.cropping(to: pixels)
-        }
-        let offset = CGPoint(x: origin.x - rect.minX, y: origin.y - rect.minY)
-        return PoText.Renderer().image(plan, size: rect.size, origin: offset, highlight: highlight)?.cgImage
     }
 }

@@ -1,12 +1,25 @@
 import UIKit
 
-// Keep the common paint small. The indirect case allocates only for an actual
-// effect. Copies share immutable storage and nested writes replace the value.
-enum IndirectEffect<Value: Hashable & Sendable>: Hashable, Sendable {
+// Absent attributes cost one word. Copies share immutable storage and nested
+// writes replace the value, keeping the common run small.
+enum IndirectValue<Value: Hashable & Sendable>: Hashable, Sendable {
     case none
     indirect case some(Value)
 
     init() { self = .none }
+
+    // Adjacent runs often differ only in paint. Reuse one immutable result
+    // for consecutive equal inputs during a single modifier or default merge.
+    struct Transform {
+        private var previous: (input: IndirectValue, output: IndirectValue)?
+
+        mutating func apply(_ input: IndirectValue, _ transform: (IndirectValue) -> IndirectValue) -> IndirectValue {
+            if let previous, previous.input == input { return previous.output }
+            let result = transform(input)
+            previous = (input, result)
+            return result
+        }
+    }
 
     var value: Value? {
         get {
@@ -55,6 +68,20 @@ extension PoText {
         public var tailIndent: CGFloat?
         public var writingDirection: NSWritingDirection?
         public init() {}
+
+        fileprivate mutating func merge(_ local: Self) {
+            if let value = local.alignment { self.alignment = value }
+            if let value = local.wrapsByCharacter { self.wrapsByCharacter = value }
+            if let value = local.lineSpacing { self.lineSpacing = value }
+            if let value = local.paragraphSpacing { self.paragraphSpacing = value }
+            if let value = local.lineHeightMultiple { self.lineHeightMultiple = value }
+            if let value = local.minimumLineHeight { self.minimumLineHeight = value }
+            if let value = local.maximumLineHeight { self.maximumLineHeight = value }
+            if let value = local.firstLineHeadIndent { self.firstLineHeadIndent = value }
+            if let value = local.headIndent { self.headIndent = value }
+            if let value = local.tailIndent { self.tailIndent = value }
+            if let value = local.writingDirection { self.writingDirection = value }
+        }
     }
 
     public struct Decoration: Hashable, Sendable {
@@ -79,7 +106,7 @@ extension PoText {
             let width: CGFloat?
             let style: Fill?
         }
-        fileprivate var strokeStorage = IndirectEffect<StrokeAttributes>()
+        fileprivate var strokeStorage = IndirectValue<StrokeAttributes>()
         /// A complete stroke. Partial overrides remain available via strokeWidth and strokeStyle.
         public var stroke: PoText.Stroke? {
             get {
@@ -100,19 +127,19 @@ extension PoText {
             get { strokeStyle?.solidColor }
             set { strokeStyle = newValue.map(Fill.color) }
         }
-        private var shadowStorage = IndirectEffect<PoText.Shadow>()
+        private var shadowStorage = IndirectValue<PoText.Shadow>()
         public var shadow: PoText.Shadow? {
             get { shadowStorage.value }
             set { shadowStorage.value = newValue }
         }
         public var underline: Decoration?
         public var strikethrough: Decoration?
-        private var borderStorage = IndirectEffect<PoText.Border>()
+        private var borderStorage = IndirectValue<PoText.Border>()
         public var border: PoText.Border? {
             get { borderStorage.value }
             set { borderStorage.value = newValue }
         }
-        private var blockBorderStorage = IndirectEffect<PoText.Border>()
+        private var blockBorderStorage = IndirectValue<PoText.Border>()
         public var blockBorder: PoText.Border? {
             get { blockBorderStorage.value }
             set { blockBorderStorage.value = newValue }
@@ -143,7 +170,11 @@ extension PoText {
 
     public struct Style: Hashable, Sendable {
         public var typography = Typography()
-        public var paragraph = ParagraphStyle()
+        fileprivate var paragraphStorage = IndirectValue<ParagraphStyle>()
+        public var paragraph: ParagraphStyle {
+            get { paragraphStorage.value ?? ParagraphStyle() }
+            set { paragraphStorage = newValue == ParagraphStyle() ? .none : .some(newValue) }
+        }
         public var paint = Paint()
 
         public init(font: Font? = nil, color: UIColor? = nil) {
@@ -154,25 +185,44 @@ extension PoText {
         public static let body = Self(font: .body, color: .label)
         public static let headline = Self(font: .headline, color: .label)
 
+        func hasSameGeometry(as other: Self) -> Bool {
+            typography == other.typography && paragraphStorage == other.paragraphStorage
+        }
+
         /// A missing property inherits the corresponding base value, including within paragraphs.
         func overlay(_ local: Self) -> Self {
             var result = self
-            if let value = local.typography.font { result.typography.font = value }
-            if let value = local.typography.kern { result.typography.kern = value }
-            if let value = local.typography.baselineOffset { result.typography.baselineOffset = value }
-            if let value = local.paragraph.alignment { result.paragraph.alignment = value }
-            if let value = local.paragraph.wrapsByCharacter { result.paragraph.wrapsByCharacter = value }
-            if let value = local.paragraph.lineSpacing { result.paragraph.lineSpacing = value }
-            if let value = local.paragraph.paragraphSpacing { result.paragraph.paragraphSpacing = value }
-            if let value = local.paragraph.lineHeightMultiple { result.paragraph.lineHeightMultiple = value }
-            if let value = local.paragraph.minimumLineHeight { result.paragraph.minimumLineHeight = value }
-            if let value = local.paragraph.maximumLineHeight { result.paragraph.maximumLineHeight = value }
-            if let value = local.paragraph.firstLineHeadIndent { result.paragraph.firstLineHeadIndent = value }
-            if let value = local.paragraph.headIndent { result.paragraph.headIndent = value }
-            if let value = local.paragraph.tailIndent { result.paragraph.tailIndent = value }
-            if let value = local.paragraph.writingDirection { result.paragraph.writingDirection = value }
-            result.paint.merge(local.paint)
+            result.mergeInline(local)
+            result.paragraphStorage = mergedParagraph(local.paragraphStorage)
             return result
+        }
+
+        fileprivate mutating func mergeInline(_ local: Self) {
+            if let value = local.typography.font { typography.font = value }
+            if let value = local.typography.kern { typography.kern = value }
+            if let value = local.typography.baselineOffset { typography.baselineOffset = value }
+            paint.merge(local.paint)
+        }
+
+        fileprivate func mergedParagraph(_ local: IndirectValue<ParagraphStyle>) -> IndirectValue<ParagraphStyle> {
+            guard case .some(let overrides) = local else { return paragraphStorage }
+            guard var base = paragraphStorage.value else { return local }
+            base.merge(overrides)
+            return .some(base)
+        }
+    }
+}
+
+extension PoText {
+    func resolvingDefaults(_ defaults: Style) -> Self {
+        guard defaults != .init() else { return self }
+        guard case .some = defaults.paragraphStorage else { return updatingStyle { $0 = defaults.overlay($0) } }
+        var paragraphs = IndirectValue<PoText.ParagraphStyle>.Transform()
+        return updatingStyle { local in
+            var style = defaults
+            style.mergeInline(local)
+            style.paragraphStorage = paragraphs.apply(local.paragraphStorage, defaults.mergedParagraph)
+            local = style
         }
     }
 }
@@ -199,21 +249,34 @@ extension PoTextStyling {
     public func foregroundStyle(_ fill: PoText.Fill) -> Self { updatingStyle { $0.paint.foregroundStyle = fill } }
     public func backgroundColor(_ color: UIColor) -> Self { updatingStyle { $0.paint.background = color } }
     public func backgroundStyle(_ fill: PoText.Fill) -> Self { updatingStyle { $0.paint.backgroundStyle = fill } }
-    public func lineSpacing(_ value: CGFloat) -> Self { updatingStyle { $0.paragraph.lineSpacing = value } }
-    public func lineHeight(_ value: CGFloat) -> Self {
-        updatingStyle {
-            $0.paragraph.minimumLineHeight = value
-            $0.paragraph.maximumLineHeight = value
+
+    private func updatingParagraph(_ update: (inout PoText.ParagraphStyle) -> Void) -> Self {
+        var paragraphs = IndirectValue<PoText.ParagraphStyle>.Transform()
+        return updatingStyle { style in
+            style.paragraphStorage = paragraphs.apply(style.paragraphStorage) { input in
+                var value = input.value ?? .init()
+                update(&value)
+                return .some(value)
+            }
         }
     }
-    public func paragraphSpacing(_ value: CGFloat) -> Self { updatingStyle { $0.paragraph.paragraphSpacing = value } }
-    public func lineHeightMultiple(_ value: CGFloat) -> Self { updatingStyle { $0.paragraph.lineHeightMultiple = value } }
-    public func minimumLineHeight(_ value: CGFloat) -> Self { updatingStyle { $0.paragraph.minimumLineHeight = value } }
-    public func maximumLineHeight(_ value: CGFloat) -> Self { updatingStyle { $0.paragraph.maximumLineHeight = value } }
-    public func firstLineHeadIndent(_ value: CGFloat) -> Self { updatingStyle { $0.paragraph.firstLineHeadIndent = value } }
-    public func headIndent(_ value: CGFloat) -> Self { updatingStyle { $0.paragraph.headIndent = value } }
-    public func tailIndent(_ value: CGFloat) -> Self { updatingStyle { $0.paragraph.tailIndent = value } }
-    public func alignment(_ value: NSTextAlignment) -> Self { updatingStyle { $0.paragraph.alignment = value } }
+
+    public func lineSpacing(_ value: CGFloat) -> Self { updatingParagraph { $0.lineSpacing = value } }
+    public func lineHeight(_ value: CGFloat) -> Self {
+        updatingParagraph {
+            $0.minimumLineHeight = value
+            $0.maximumLineHeight = value
+        }
+    }
+    public func paragraphSpacing(_ value: CGFloat) -> Self { updatingParagraph { $0.paragraphSpacing = value } }
+    public func lineHeightMultiple(_ value: CGFloat) -> Self { updatingParagraph { $0.lineHeightMultiple = value } }
+    public func minimumLineHeight(_ value: CGFloat) -> Self { updatingParagraph { $0.minimumLineHeight = value } }
+    public func maximumLineHeight(_ value: CGFloat) -> Self { updatingParagraph { $0.maximumLineHeight = value } }
+    public func firstLineHeadIndent(_ value: CGFloat) -> Self { updatingParagraph { $0.firstLineHeadIndent = value } }
+    public func headIndent(_ value: CGFloat) -> Self { updatingParagraph { $0.headIndent = value } }
+    public func tailIndent(_ value: CGFloat) -> Self { updatingParagraph { $0.tailIndent = value } }
+    public func alignment(_ value: NSTextAlignment) -> Self { updatingParagraph { $0.alignment = value } }
+
     public func underline(_ style: NSUnderlineStyle = .single, color: UIColor? = nil) -> Self {
         updatingStyle { $0.paint.underline = .init(style: style, color: color) }
     }
@@ -232,7 +295,7 @@ extension PoTextStyling {
     }
     /// Positive widths draw only the outline. Negative widths also draw the foreground.
     public func stroke(width: CGFloat, style: PoText.Fill) -> Self {
-        let shared = IndirectEffect<PoText.Paint.StrokeAttributes>.some(.init(width: width, style: style))
+        let shared = IndirectValue<PoText.Paint.StrokeAttributes>.some(.init(width: width, style: style))
         return updatingStyle { $0.paint.strokeStorage = shared }
     }
     public func shadow(_ shadow: PoText.Shadow) -> Self {
