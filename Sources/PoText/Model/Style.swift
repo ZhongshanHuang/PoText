@@ -2,7 +2,7 @@ import UIKit
 
 // Keep the common paint small. The indirect case allocates only for an actual
 // effect. Copies share immutable storage and nested writes replace the value.
-private enum IndirectEffect<Value: Hashable & Sendable>: Hashable, Sendable {
+enum IndirectEffect<Value: Hashable & Sendable>: Hashable, Sendable {
     case none
     indirect case some(Value)
 

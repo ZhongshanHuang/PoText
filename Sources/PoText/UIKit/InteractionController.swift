@@ -5,13 +5,13 @@ final class InteractionController {
     private enum State {
         case idle
         case pressing(PoText.Hit, CGPoint)
-        case consumed
+        case consumed(CGPoint)
     }
 
     private weak var label: PoLabel?
     private var state = State.idle
     private var timer: Task<Void, Never>?
-    private let highlight = CAShapeLayer()
+    private var highlight: HighlightRenderer?
 
     func begin(_ point: CGPoint, label: PoLabel, snapshot: DisplaySnapshot?) -> Bool {
         cancel()
@@ -19,14 +19,7 @@ final class InteractionController {
               action.tap != nil || action.longPress != nil || (action.link != nil && label.onOpenURL != nil) else { return false }
         self.label = label
         state = .pressing(hit, point)
-        let path = CGMutablePath()
-        for rect in snapshot.layout.rects(forUTF16Range: hit.utf16Range, in: hit.position.origin) {
-            path.addRoundedRect(in: rect.offsetBy(dx: snapshot.origin.x, dy: snapshot.origin.y),
-                                cornerWidth: 3, cornerHeight: 3)
-        }
-        highlight.path = path
-        highlight.fillColor = (action.highlight ?? UIColor.label.withAlphaComponent(0.14)).cgColor
-        label.layer.addSublayer(highlight)
+        highlight = HighlightRenderer(hit: hit, label: label, snapshot: snapshot, point: point)
 
         if action.longPress != nil {
             timer = Task { [weak self] in
@@ -44,29 +37,35 @@ final class InteractionController {
     }
 
     func fireLongPress() {
-        guard let context = activeContext, let handler = context.hit.action?.longPress else { return }
-        state = .consumed
+        guard case .pressing(_, let start) = state, let context = activeContext,
+              let handler = context.hit.action?.longPress else { return }
+        state = .consumed(start)
         handler.perform(context)
     }
 
     func move(_ point: CGPoint) {
-        guard case .pressing(_, let start) = state else { return }
-        if hypot(point.x - start.x, point.y - start.y) > 9 { cancel() }
+        switch state {
+        case .idle: return
+        case .pressing(_, let start), .consumed(let start):
+            if hypot(point.x - start.x, point.y - start.y) > 9 { cancel() }
+        }
     }
 
     func end() {
-        guard let context = activeContext else {
-            cancel()
-            return
-        }
-        cancel()
-        context.activate()
+        if case .idle = state { return }
+        let context = activeContext
+        timer?.cancel()
+        timer = nil
+        state = .idle
+        highlight?.release(snapshot: label?.snapshot)
+        context?.activate()
     }
 
     func cancel() {
         timer?.cancel()
         timer = nil
-        highlight.removeFromSuperlayer()
+        highlight?.remove()
+        highlight = nil
         state = .idle
     }
 }

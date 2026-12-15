@@ -5,7 +5,6 @@ extension PoText {
         public internal(set) var link: URL?
         var tap: Handler?
         var longPress: Handler?
-        var highlight: UIColor?
 
         /// One modifier shares a handler across all of its styled runs.
         /// Separate modifiers keep independent hit ranges even for identical text.
@@ -30,10 +29,9 @@ extension PoText {
     public func onTap(highlight: UIColor? = nil,
                       perform: @escaping @MainActor (PoLabel.ActionContext) -> Void) -> Self {
         let handler = Action.Handler(perform)
-        return updatingAction {
-            $0.tap = handler
-            $0.highlight = highlight
-        }
+        let text = updatingAction { $0.tap = handler }
+        guard let highlight else { return text }
+        return text.highlightStyle(.background(highlight))
     }
 
     public func onTap(highlight: UIColor? = nil, perform: @escaping @MainActor () -> Void) -> Self {

@@ -3,13 +3,13 @@ import UIKit
 struct DisplaySnapshot: Sendable {
     let layout: PoText.Layout
     enum Surface: Sendable {
-        case bitmap(UIImage)
+        case bitmap(UIImage, PoText.Renderer.TileMetrics?)
         case tiled(PoText.Renderer.TileMetrics)
     }
 
     let surface: Surface
     var image: UIImage? {
-        if case .bitmap(let image) = surface { return image }
+        if case .bitmap(let image, _) = surface { return image }
         return nil
     }
     let origin: CGPoint
@@ -52,7 +52,10 @@ struct RenderRequest: Sendable {
             surface = .tiled(.init(layout))
         } else {
             guard let image = PoText.Renderer().image(layout, size: size, origin: origin) else { return nil }
-            surface = .bitmap(image)
+            // Bound work on the main thread when a long label needs a pressed patch.
+            let interactive = layout.lines.count > 8 &&
+                (layout.text.runs.contains { $0.action != nil } || layout.token.runs.contains { $0.action != nil })
+            surface = .bitmap(image, interactive ? .init(layout) : nil)
         }
         guard !Task.isCancelled else { return nil }
         return DisplaySnapshot(layout: layout, surface: surface, origin: origin, attachments: layout.attachments)

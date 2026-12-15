@@ -36,7 +36,8 @@ extension PoText {
             }
         }
 
-        func draw(_ layout: Layout, in context: CGContext, at origin: CGPoint, tile: TileMetrics?) {
+        func draw(_ layout: Layout, in context: CGContext, at origin: CGPoint, tile: TileMetrics?,
+                  highlight: HighlightDrawing? = nil) {
             context.saveGState()
             defer { context.restoreGState() }
             context.translateBy(x: origin.x, y: origin.y)
@@ -45,6 +46,18 @@ extension PoText {
                 if tile?.hasBorders != false { drawBackgrounds(layout, in: context) }
                 let clip = context.boundingBoxOfClipPath
                 let start = tile.map { layout.firstLine(endingAfter: clip.minY - $0.padding) } ?? 0
+                if let highlight, highlight.hasBackground {
+                    for line in layout.lines[start...] {
+                        if let tile, line.rect.minY >= clip.maxY + tile.padding { break }
+                        for fragment in line.fragments {
+                            guard let run = layout.run(at: fragment.range.lowerBound), run.attachment == nil,
+                                  let color = run.style.paint.background else { continue }
+                            context.setFillColor(color.cgColor)
+                            context.fill(fragment.rect)
+                        }
+                    }
+                    highlight.drawBackground(in: context)
+                }
                 for line in layout.lines[start...] {
                     if let tile, line.rect.minY >= clip.maxY + tile.padding { break }
                     if Task.isCancelled { return }
@@ -57,7 +70,8 @@ extension PoText {
                                 UIGraphicsPopContext()
                             }
                         } else {
-                            drawGlyphs(fragment, line: line, paint: run.style.paint, layout: layout, in: context)
+                            let paint = highlight?.paint(run.style.paint, at: fragment.range.lowerBound) ?? run.style.paint
+                            drawGlyphs(fragment, line: line, paint: paint, layout: layout, in: context)
                         }
                     }
                 }
@@ -171,7 +185,8 @@ extension PoText {
             ceil(size.width * scale) * ceil(size.height * scale) > CGFloat(maxPixels)
         }
 
-        func image(_ layout: Layout, size: CGSize, origin: CGPoint) -> UIImage? {
+        func image(_ layout: Layout, size: CGSize, origin: CGPoint, tile: TileMetrics? = nil,
+                   highlight: HighlightDrawing? = nil) -> UIImage? {
             let scale = layout.environment.scale
             guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite,
                   !Self.exceedsBitmapLimit(size, scale: scale), !Task.isCancelled else { return nil }
@@ -179,7 +194,7 @@ extension PoText {
             format.scale = scale
             format.preferredRange = .standard
             return UIGraphicsImageRenderer(size: size, format: format).image {
-                draw(layout, in: $0.cgContext, at: origin)
+                draw(layout, in: $0.cgContext, at: origin, tile: tile, highlight: highlight)
             }
         }
     }

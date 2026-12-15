@@ -39,6 +39,9 @@ public struct PoText: Sendable, PoTextStyling {
         public internal(set) var utf16Range: Range<Int>
         public internal(set) var style: Style
         public internal(set) var action: Action?
+        var highlight = IndirectEffect<HighlightStyle>()
+        /// A missing style inherits the label's default when pressed.
+        public var highlightStyle: HighlightStyle? { highlight.value }
         public internal(set) var attachment: Attachment?
     }
 
@@ -88,7 +91,7 @@ public struct PoText: Sendable, PoTextStyling {
         string.append(fragment.string)
         for var run in fragment.runs {
             run.utf16Range = (offset + run.utf16Range.lowerBound)..<(offset + run.utf16Range.upperBound)
-            if let last = runs.last, last.style == run.style, last.action == run.action,
+            if let last = runs.last, last.style == run.style, last.action == run.action, last.highlight == run.highlight,
                last.attachment == nil, run.attachment == nil {
                 runs[runs.count - 1].utf16Range = last.utf16Range.lowerBound..<run.utf16Range.upperBound
             } else {
@@ -104,6 +107,14 @@ public struct PoText: Sendable, PoTextStyling {
     }
 
     public func style(_ style: Style) -> Self { updatingStyle { $0 = $0.overlay(style) } }
+
+    /// Applies to taps, long presses and links in either modifier order.
+    public func highlightStyle(_ style: HighlightStyle) -> Self {
+        var copy = self
+        let shared = IndirectEffect<HighlightStyle>.some(style)
+        for index in copy.runs.indices { copy.runs[index].highlight = shared }
+        return copy
+    }
 
     func updatingAction(_ update: (inout Action) -> Void) -> Self {
         var copy = self

@@ -93,7 +93,6 @@ is relative to the token. A visible suffix retains the original source offsets.
 
 Attach `onTap` and `onLongPress` directly to a fragment. Both accept a closure
 with no arguments or one that receives the label, hit and selected text.
-Use `onTap(highlight: .systemYellow)` to customize the pressed color.
 A recognized long press consumes the tap. Handlers run on the main actor.
 Text and layouts retain their handlers, so use `event.label` or capture a
 view controller weakly to avoid a retain cycle.
@@ -101,6 +100,35 @@ view controller weakly to avoid a retain cycle.
 For links, apply `.link(url)` to the fragment and set `label.onOpenURL` to
 handle the URL. The label never opens URLs automatically. An explicit
 `onTap` on the same fragment takes precedence.
+
+Use `highlightStyle(_:)` to share press feedback across taps, long presses
+and links. The modifier works before or after the action.
+
+```swift
+let pressed = PoText.HighlightStyle.background(.systemIndigo)
+    .foregroundColor(.white)
+    .cornerRadius(6)
+    .padding(horizontal: 6, vertical: 2)
+    .animation(.fade(duration: 0.15))
+
+let label = PoLabel {
+    PoText("Details").onTap { print($0.selectedString) }
+    " · "
+    PoText("Save").highlightStyle(pressed).onLongPress { print("Saved") }
+}
+label.defaultHighlightStyle = .border(.systemBlue).padding(horizontal: 3)
+```
+
+Fragments inherit the label default unless they specify a style. Use
+`.automatic` for the built-in tint or `.none` to keep the action without
+visual feedback. The shorthand `onTap(highlight: .systemYellow)` applies
+`.background(.systemYellow)`. The last explicit style wins.
+
+Other starting points include `.foreground(.systemBlue)`, `.underline()`
+and `.strikethrough()`. Padding affects the background and border only.
+Press feedback appears immediately and fades out over 0.12 seconds by
+default. Use `.animation(.none)` for immediate removal. Reduce Motion
+also disables the fade.
 
 VoiceOver reads the displayed text and offers custom actions for visible
 interactive fragments, including truncation tokens. Hosted controls remain

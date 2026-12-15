@@ -53,6 +53,23 @@ final class PoLabelDemoUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, before)
     }
 
+    @MainActor
+    func testHighlightTapAndLongPress() {
+        let app = XCUIApplication()
+        app.launch()
+        app.cells["highlight"].tap()
+        let result = app.staticTexts["highlight-result"]
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        for title in ["Soft tint", "Solid fill", "Outline", "Underline"] {
+            let example = app.descendants(matching: .any)["highlight-\(title)"].firstMatch
+            XCTAssertTrue(example.waitForExistence(timeout: 4))
+            example.tap()
+            XCTAssertEqual(result.label, "Tapped \(title)")
+        }
+        app.descendants(matching: .any)["highlight-Solid fill"].firstMatch.press(forDuration: 0.8)
+        XCTAssertEqual(result.label, "Held Solid fill")
+    }
+
     func testLaunchPerformance() throws {
         // This measures how long it takes to launch your application.
         measure(metrics: [XCTApplicationLaunchMetric()]) {

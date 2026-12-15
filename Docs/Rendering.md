@@ -113,7 +113,22 @@ When text changes but exact UTF-8 bytes, run boundaries, typography, paragraph
 values and attachment metrics match, the label can reuse the existing glyphs.
 A color change then redraws with the replacement paint. Replacing a handler
 can also reuse geometry. The old handler stays active until the corresponding
-snapshot is replaced. Press feedback uses a separate CAShapeLayer.
+snapshot is replaced.
+
+Press feedback reuses the committed layout. Each run can specify a
+`PoText.HighlightStyle` independently of its action. A shared action keeps
+its entire logical range across style changes, and the touched run determines
+the release animation. Styles have no effect on hit areas or pagination.
+
+Translucent fills and outlines use shape layers above the text. An opaque
+fill, foreground color, underline or strikethrough requires a local redraw.
+The renderer draws the existing glyphs into a pixel-aligned patch and masks
+out the same region on the original surface to avoid doubling glyph edges.
+For tiled labels and long interactive labels, the render worker computes
+line padding for clipped drawing. If the visible patch exceeds the bitmap
+limit, the redraw is restricted to 2048 × 2048 pixels around the touch.
+Releasing the press blends the patch back to its original pixels. Cancelling
+the touch or replacing the snapshot removes feedback immediately.
 
 Each tap or long-press modifier creates one handler shared by the styled runs
 in its fragment. Hit testing groups neighboring runs with equal actions.

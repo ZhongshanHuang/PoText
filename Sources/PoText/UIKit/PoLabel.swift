@@ -15,6 +15,9 @@ public final class PoLabel: UIView {
     /// Handles links without an explicit tap handler. No URL opens automatically.
     public var onOpenURL: (@MainActor (URL) -> Void)?
 
+    /// Used by interactive fragments without an explicit highlight style.
+    public var defaultHighlightStyle: PoText.HighlightStyle = .automatic
+
     /// The original content. Label defaults never overwrite explicit fragment styles.
     public var text: PoText {
         didSet {
@@ -62,6 +65,7 @@ public final class PoLabel: UIView {
     var trackingAction = false
     private let bitmap = CALayer()
     private var tiles: TiledTextLayer?
+    var textSurface: CALayer { tiles ?? bitmap }
 
     public init(_ text: PoText = PoText(), engine: PoText.LayoutEngine = .coreText, frame: CGRect = .zero) {
         self.engine = engine
@@ -101,6 +105,11 @@ public final class PoLabel: UIView {
 
     public func hitTestText(at point: CGPoint) -> PoText.Hit? { snapshot?.hitTest(point) }
 
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { interaction.cancel() }
+    }
+
     public override func sizeThatFits(_ size: CGSize) -> CGSize {
         let width = size.width > 0 && size.width.isFinite ? size.width : 1_000_000
         if let size = cache.measuredSize(for: width) { return size }
@@ -124,6 +133,7 @@ public final class PoLabel: UIView {
     }
 
     private func invalidate(geometry: Bool) {
+        interaction.cancel()
         coordinator.cancel()
         if geometry {
             cache = LabelLayoutCache()
