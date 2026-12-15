@@ -29,7 +29,6 @@ struct HighlightDrawing {
 
     private(set) var groups = [Group]()
     private(set) var bounds = CGRect.null
-    private(set) var hasBackground = false
     private var paintOverrides = [Int: Int]()
 
     init(layout: PoText.Layout, hit: PoText.Hit, fallback: PoText.HighlightStyle, viewport: CGRect) {
@@ -54,7 +53,6 @@ struct HighlightDrawing {
                         ? style.borderColor?.resolvedColor(with: traits).cgColor : nil
                     let group = Group(style: style, fill: fill, stroke: stroke)
                     guard group.needsRedraw || fill != nil || stroke != nil else { continue }
-                    if fill != nil || stroke != nil { hasBackground = true }
                     index = groups.count
                     indices[style] = index
                     groups.append(group)
@@ -107,8 +105,6 @@ struct HighlightDrawing {
 
     func paint(_ original: PoText.Paint, at offset: Int) -> PoText.Paint {
         var value = original
-        // Only fills and borders need a separate background pass.
-        if hasBackground { value.background = nil }
         if let index = paintOverrides[offset] {
             let style = groups[index].style
             if let color = style.foregroundColor { value.foreground = color }

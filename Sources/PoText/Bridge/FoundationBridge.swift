@@ -5,6 +5,32 @@ private extension NSAttributedString.Key {
     static let border = Self("PoText.Border")
     static let blockBorder = Self("PoText.BlockBorder")
     static let dynamicFont = Self("PoText.DynamicFont")
+    static let linearGradient = Self("PoText.LinearGradient")
+    static let foregroundFill = Self("PoText.ForegroundFill")
+    static let backgroundFill = Self("PoText.BackgroundFill")
+    static let strokeFill = Self("PoText.StrokeFill")
+}
+
+private extension Dictionary where Key == NSAttributedString.Key, Value == Any {
+    func fill(_ key: Key, color: Key) -> PoText.Fill? {
+        // An edit to the standard attribute supersedes the exported fallback.
+        // Compare UIColor values without resolving them against the current traits.
+        let standard = self[color] as? UIColor
+        if let fill = self[key] as? PoText.Fill {
+            return standard == fill.fallbackColor ? fill : standard.map(PoText.Fill.color)
+        }
+        if key == .foregroundFill, let legacy = self[.linearGradient] as? PoText.LinearGradient {
+            let fill = PoText.Fill.linearGradient(legacy)
+            if standard == nil || standard == fill.fallbackColor { return fill }
+        }
+        return standard.map(PoText.Fill.color)
+    }
+
+    mutating func setFill(_ fill: PoText.Fill?, key: Key, color: Key) {
+        guard let fill else { return }
+        self[color] = fill.fallbackColor
+        if fill.scope != nil { self[key] = fill }
+    }
 }
 
 private extension PoText.Attachment {
@@ -38,12 +64,16 @@ extension PoText {
                 style.paragraph.lineSpacing = p.lineSpacing
                 style.paragraph.paragraphSpacing = p.paragraphSpacing
                 style.paragraph.lineHeightMultiple = p.lineHeightMultiple
+                style.paragraph.minimumLineHeight = p.minimumLineHeight
+                style.paragraph.maximumLineHeight = p.maximumLineHeight
+                style.paragraph.firstLineHeadIndent = p.firstLineHeadIndent
+                style.paragraph.headIndent = p.headIndent
+                style.paragraph.tailIndent = p.tailIndent
                 style.paragraph.writingDirection = p.baseWritingDirection
             }
-            style.paint.foreground = attrs[.foregroundColor] as? UIColor
-            style.paint.background = attrs[.backgroundColor] as? UIColor
-            style.paint.strokeWidth = attrs[.strokeWidth] as? CGFloat
-            style.paint.strokeColor = attrs[.strokeColor] as? UIColor
+            style.paint.foregroundStyle = attrs.fill(.foregroundFill, color: .foregroundColor)
+            style.paint.backgroundStyle = attrs.fill(.backgroundFill, color: .backgroundColor)
+            style.paint.setStroke(width: attrs[.strokeWidth] as? CGFloat, style: attrs.fill(.strokeFill, color: .strokeColor))
             style.paint.border = attrs[.border] as? Border
             style.paint.blockBorder = attrs[.blockBorder] as? Border
             if let shadow = attrs[.shadow] as? NSShadow { style.paint.shadow = Shadow(nsShadow: shadow) }
@@ -87,12 +117,17 @@ extension PoText {
                 p.lineSpacing = style.paragraph.lineSpacing ?? 0
                 p.paragraphSpacing = style.paragraph.paragraphSpacing ?? 0
                 p.lineHeightMultiple = style.paragraph.lineHeightMultiple ?? 0
+                p.minimumLineHeight = style.paragraph.minimumLineHeight ?? 0
+                p.maximumLineHeight = style.paragraph.maximumLineHeight ?? 0
+                p.firstLineHeadIndent = style.paragraph.firstLineHeadIndent ?? 0
+                p.headIndent = style.paragraph.headIndent ?? 0
+                p.tailIndent = style.paragraph.tailIndent ?? 0
                 attrs[.paragraphStyle] = p.copy()
             }
-            attrs[.foregroundColor] = paint.foreground
-            attrs[.backgroundColor] = paint.background
+            attrs.setFill(paint.foregroundStyle, key: .foregroundFill, color: .foregroundColor)
+            attrs.setFill(paint.backgroundStyle, key: .backgroundFill, color: .backgroundColor)
             attrs[.strokeWidth] = paint.strokeWidth
-            attrs[.strokeColor] = paint.strokeColor
+            attrs.setFill(paint.strokeStyle, key: .strokeFill, color: .strokeColor)
             attrs[.shadow] = paint.shadow?.nsShadow
             attrs[.underlineStyle] = paint.underline?.style.rawValue
             attrs[.underlineColor] = paint.underline?.color

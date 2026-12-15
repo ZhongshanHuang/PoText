@@ -126,6 +126,41 @@ import UIKit
     }
 
     @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func pressedColorReplacesGradient(_ engine: PoText.LayoutEngine) throws {
+        let text = PoText("Gradient").font(.bold(size: 28))
+        let view = label(text.foregroundStyle(.linearGradient(colors: [.red, .blue]))
+            .highlightStyle(.foreground(.green).animation(.none)).onTap {}, engine: engine)
+        let original = try pixels(view)
+        try press(view)
+        let pressed = try pixels(view)
+        let green = try pixels(label(text.foregroundColor(.green), engine: engine))
+        #expect(pressed == green)
+        #expect(pressed != original)
+        view.interaction.end()
+        let restored = try pixels(view)
+        #expect(restored == original)
+    }
+
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func highlightCoversGradientBackgroundAndKeepsStroke(_ engine: PoText.LayoutEngine) throws {
+        let base = PoText("MMMM").font(.bold(size: 30))
+            .stroke(width: -4, style: .linearGradient(colors: [.red, .blue]))
+            .highlightStyle(.background(.yellow).padding(horizontal: 4, vertical: 4)
+                .foregroundColor(.black).animation(.none)).onTap {}
+        let view = label(base.backgroundStyle(.radialGradient(colors: [.green, .purple])), engine: engine)
+        let original = try pixels(view)
+        let plain = label(base, engine: engine)
+        try press(view)
+        try press(plain)
+        let active = try pixels(view)
+        let expected = try pixels(plain)
+        #expect(active == expected)
+        view.interaction.end()
+        let restored = try pixels(view)
+        #expect(restored == original && active != original)
+    }
+
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
     func mixedStylesRemainOneAction(_ engine: PoText.LayoutEngine) throws {
         var selected = ""
         let text = PoText {

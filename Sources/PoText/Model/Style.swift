@@ -48,6 +48,11 @@ extension PoText {
         public var lineSpacing: CGFloat?
         public var paragraphSpacing: CGFloat?
         public var lineHeightMultiple: CGFloat?
+        public var minimumLineHeight: CGFloat?
+        public var maximumLineHeight: CGFloat?
+        public var firstLineHeadIndent: CGFloat?
+        public var headIndent: CGFloat?
+        public var tailIndent: CGFloat?
         public var writingDirection: NSWritingDirection?
         public init() {}
     }
@@ -58,10 +63,43 @@ extension PoText {
     }
 
     public struct Paint: Hashable, Sendable {
-        public var foreground: UIColor?
-        public var background: UIColor?
-        public var strokeWidth: CGFloat?
-        public var strokeColor: UIColor?
+        public var foregroundStyle: Fill?
+        /// Returns nil for a gradient. Assigning a color replaces any previous fill.
+        public var foreground: UIColor? {
+            get { foregroundStyle?.solidColor }
+            set { foregroundStyle = newValue.map(Fill.color) }
+        }
+        public var backgroundStyle: Fill?
+        public var background: UIColor? {
+            get { backgroundStyle?.solidColor }
+            set { backgroundStyle = newValue.map(Fill.color) }
+        }
+        // Preserve partial Foundation attributes until defaults have been merged.
+        fileprivate struct StrokeAttributes: Hashable, Sendable {
+            let width: CGFloat?
+            let style: Fill?
+        }
+        fileprivate var strokeStorage = IndirectEffect<StrokeAttributes>()
+        /// A complete stroke. Partial overrides remain available via strokeWidth and strokeStyle.
+        public var stroke: PoText.Stroke? {
+            get {
+                guard let width = strokeWidth, let fill = strokeStyle else { return nil }
+                return .init(width: width, fill: fill, mode: width.sign == .minus ? .fillAndOutline : .outline)
+            }
+            set { setStroke(width: newValue?.signedWidth, style: newValue?.fill) }
+        }
+        public var strokeWidth: CGFloat? {
+            get { strokeStorage.value?.width }
+            set { setStroke(width: newValue, style: strokeStyle) }
+        }
+        public var strokeStyle: Fill? {
+            get { strokeStorage.value?.style }
+            set { setStroke(width: strokeWidth, style: newValue) }
+        }
+        public var strokeColor: UIColor? {
+            get { strokeStyle?.solidColor }
+            set { strokeStyle = newValue.map(Fill.color) }
+        }
         private var shadowStorage = IndirectEffect<PoText.Shadow>()
         public var shadow: PoText.Shadow? {
             get { shadowStorage.value }
@@ -81,11 +119,20 @@ extension PoText {
         }
         public init() {}
 
+        mutating func setStroke(width: CGFloat?, style: Fill?) {
+            strokeStorage.value = width == nil && style == nil ? nil : StrokeAttributes(width: width, style: style)
+        }
+
         fileprivate mutating func merge(_ local: Self) {
-            if let value = local.foreground { foreground = value }
-            if let value = local.background { background = value }
-            if let value = local.strokeWidth { strokeWidth = value }
-            if let value = local.strokeColor { strokeColor = value }
+            if let value = local.foregroundStyle { foregroundStyle = value }
+            if let value = local.backgroundStyle { backgroundStyle = value }
+            if let stroke = local.strokeStorage.value {
+                if let base = strokeStorage.value, stroke.width == nil || stroke.style == nil {
+                    setStroke(width: stroke.width ?? base.width, style: stroke.style ?? base.style)
+                } else {
+                    strokeStorage = local.strokeStorage
+                }
+            }
             if let value = local.underline { underline = value }
             if let value = local.strikethrough { strikethrough = value }
             if case .some = local.shadowStorage { shadowStorage = local.shadowStorage }
@@ -118,6 +165,11 @@ extension PoText {
             if let value = local.paragraph.lineSpacing { result.paragraph.lineSpacing = value }
             if let value = local.paragraph.paragraphSpacing { result.paragraph.paragraphSpacing = value }
             if let value = local.paragraph.lineHeightMultiple { result.paragraph.lineHeightMultiple = value }
+            if let value = local.paragraph.minimumLineHeight { result.paragraph.minimumLineHeight = value }
+            if let value = local.paragraph.maximumLineHeight { result.paragraph.maximumLineHeight = value }
+            if let value = local.paragraph.firstLineHeadIndent { result.paragraph.firstLineHeadIndent = value }
+            if let value = local.paragraph.headIndent { result.paragraph.headIndent = value }
+            if let value = local.paragraph.tailIndent { result.paragraph.tailIndent = value }
             if let value = local.paragraph.writingDirection { result.paragraph.writingDirection = value }
             result.paint.merge(local.paint)
             return result
@@ -144,8 +196,23 @@ extension PoTextStyling {
     public func kern(_ value: CGFloat) -> Self { updatingStyle { $0.typography.kern = value } }
     public func baselineOffset(_ value: CGFloat) -> Self { updatingStyle { $0.typography.baselineOffset = value } }
     public func foregroundColor(_ color: UIColor) -> Self { updatingStyle { $0.paint.foreground = color } }
+    public func foregroundStyle(_ fill: PoText.Fill) -> Self { updatingStyle { $0.paint.foregroundStyle = fill } }
     public func backgroundColor(_ color: UIColor) -> Self { updatingStyle { $0.paint.background = color } }
+    public func backgroundStyle(_ fill: PoText.Fill) -> Self { updatingStyle { $0.paint.backgroundStyle = fill } }
     public func lineSpacing(_ value: CGFloat) -> Self { updatingStyle { $0.paragraph.lineSpacing = value } }
+    public func lineHeight(_ value: CGFloat) -> Self {
+        updatingStyle {
+            $0.paragraph.minimumLineHeight = value
+            $0.paragraph.maximumLineHeight = value
+        }
+    }
+    public func paragraphSpacing(_ value: CGFloat) -> Self { updatingStyle { $0.paragraph.paragraphSpacing = value } }
+    public func lineHeightMultiple(_ value: CGFloat) -> Self { updatingStyle { $0.paragraph.lineHeightMultiple = value } }
+    public func minimumLineHeight(_ value: CGFloat) -> Self { updatingStyle { $0.paragraph.minimumLineHeight = value } }
+    public func maximumLineHeight(_ value: CGFloat) -> Self { updatingStyle { $0.paragraph.maximumLineHeight = value } }
+    public func firstLineHeadIndent(_ value: CGFloat) -> Self { updatingStyle { $0.paragraph.firstLineHeadIndent = value } }
+    public func headIndent(_ value: CGFloat) -> Self { updatingStyle { $0.paragraph.headIndent = value } }
+    public func tailIndent(_ value: CGFloat) -> Self { updatingStyle { $0.paragraph.tailIndent = value } }
     public func alignment(_ value: NSTextAlignment) -> Self { updatingStyle { $0.paragraph.alignment = value } }
     public func underline(_ style: NSUnderlineStyle = .single, color: UIColor? = nil) -> Self {
         updatingStyle { $0.paint.underline = .init(style: style, color: color) }
@@ -153,8 +220,20 @@ extension PoTextStyling {
     public func strikethrough(_ style: NSUnderlineStyle = .single, color: UIColor? = nil) -> Self {
         updatingStyle { $0.paint.strikethrough = .init(style: style, color: color) }
     }
+    public func stroke(_ stroke: PoText.Stroke) -> Self {
+        self.stroke(width: stroke.signedWidth, style: stroke.fill)
+    }
+    /// Width is a percentage of the font size. The mode determines whether to fill.
+    public func stroke(width: CGFloat, style: PoText.Fill, mode: PoText.Stroke.Mode) -> Self {
+        stroke(.init(width: width, fill: style, mode: mode))
+    }
     public func stroke(width: CGFloat, color: UIColor) -> Self {
-        updatingStyle { $0.paint.strokeWidth = width; $0.paint.strokeColor = color }
+        stroke(width: width, style: .color(color))
+    }
+    /// Positive widths draw only the outline. Negative widths also draw the foreground.
+    public func stroke(width: CGFloat, style: PoText.Fill) -> Self {
+        let shared = IndirectEffect<PoText.Paint.StrokeAttributes>.some(.init(width: width, style: style))
+        return updatingStyle { $0.paint.strokeStorage = shared }
     }
     public func shadow(_ shadow: PoText.Shadow) -> Self {
         updatingStyle { $0.paint.shadow = shadow }

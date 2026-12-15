@@ -12,6 +12,7 @@ struct LayoutBuilder {
 
     private struct Row {
         let start: Int
+        let margins: LineCursor.Margins
         var slot: CGRect
         let style: PoText.ParagraphStyle
         var shape: any ShapedLine
@@ -67,7 +68,7 @@ struct LayoutBuilder {
 
         var lines = [PoText.Line]()
         var segments = [PoText.IndexMap.Segment]()
-        let usedWidth = rows.reduce(CGFloat.zero) { max($0, $1.slot.minX + $1.shape.width) }
+        let usedWidth = rows.reduce(CGFloat.zero) { max($0, $1.slot.minX + $1.shape.width + $1.margins.right) }
         var sourceEnd = 0
         for (index, row) in rows.enumerated() {
             if measuring || (cancellable && Task.isCancelled) { break }
@@ -75,7 +76,9 @@ struct LayoutBuilder {
             let isReplacement = replacement != nil && index == rows.count - 1
             if !isReplacement { sourceEnd = row.start + shape.length }
             // The finite shaping limit is not an alignment guide for unconstrained text.
-            let available = container.width.isInfinite ? min(row.slot.width, usedWidth - row.slot.minX) : row.slot.width
+            let available = container.width.isInfinite
+                ? min(row.slot.width, usedWidth - row.slot.minX - row.margins.right)
+                : row.slot.width
             let x = row.slot.minX + shape.offset(alignment: row.style.alignment ?? .natural, available: available)
             let rect = CGRect(x: x, y: row.slot.minY, width: shape.width, height: row.height)
             let baseline = rect.midY + (shape.ascent - shape.descent) / 2
@@ -107,11 +110,12 @@ struct LayoutBuilder {
             if cancellable && Task.isCancelled { break }
             // Probe the first point of the band before shaping. A continuous exclusion
             // then uses one TextKit page, even for hundreds of consecutive lines.
-            guard let slot = availableSlot(at: y, height: 1) else { break }
+            let margins = cursor.margins(in: width)
+            guard let slot = availableSlot(at: y, height: 1, margins: margins) else { break }
             func shape(_ width: CGFloat) -> any ShapedLine {
                 cursor.line(using: typesetter, width: width)
             }
-            var row = Row(start: cursor.offset, slot: slot, style: cursor.paragraph, shape: shape(slot.width))
+            var row = Row(start: cursor.offset, margins: margins, slot: slot, style: cursor.paragraph, shape: shape(slot.width))
             guard fit(&row, reshape: shape) else { break }
             if cursor.needsFullInput(row.shape, length: length) { return nil }
             guard row.shape.length > 0, row.bottom <= limit + 0.001 else { break }
@@ -138,15 +142,17 @@ struct LayoutBuilder {
         var checked: CGFloat = 0
         while row.height > checked {
             checked = row.height
-            guard let slot = availableSlot(at: row.slot.minY, height: checked) else { return false }
+            guard let slot = availableSlot(at: row.slot.minY, height: checked, margins: row.margins) else { return false }
             if slot.width != row.slot.width { row.shape = reshape(slot.width) }
             row.slot = slot
         }
         return true
     }
 
-    private func availableSlot(at top: CGFloat, height: CGFloat) -> CGRect? {
-        var band = CGRect(x: container.insets.left, y: top, width: width, height: height)
+    private func availableSlot(at top: CGFloat, height: CGFloat, margins: LineCursor.Margins) -> CGRect? {
+        let available = margins.availableWidth
+        guard available > 0 else { return nil }
+        var band = CGRect(x: container.insets.left + margins.left, y: top, width: available, height: height)
         if container.exclusions.isEmpty { return band }
         while band.minY < limit {
             let blocked = container.exclusions.filter {

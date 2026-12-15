@@ -97,17 +97,17 @@ import UIKit
         }.textBlockBorder(.init(fillColor: .yellow, cornerRadius: 6))
         let layout = engine.layout(text, in: .init(width: 160), environment: .init(scale: 1))
         let renderer = PoText.Renderer()
-        let tile = PoText.Renderer.TileMetrics(layout)
-        func pixels(_ metrics: PoText.Renderer.TileMetrics?) throws -> Data {
+        let tile = RenderPlan(layout, tiled: true)
+        func pixels(_ plan: RenderPlan) throws -> Data {
             let context = try #require(CGContext(data: nil, width: 160, height: 79, bitsPerComponent: 8,
                                                 bytesPerRow: 640, space: CGColorSpaceCreateDeviceRGB(),
                                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
             context.translateBy(x: 0, y: 296)
             context.scaleBy(x: 1, y: -1)
-            renderer.draw(layout, in: context, at: CGPoint(x: 0, y: 9), tile: metrics)
+            renderer.draw(plan, in: context, at: CGPoint(x: 0, y: 9))
             return Data(bytes: try #require(context.data), count: 640 * 79)
         }
-        let expected = try pixels(nil)
+        let expected = try pixels(RenderPlan(layout))
         let actual = try pixels(tile)
         #expect(actual == expected)
     }

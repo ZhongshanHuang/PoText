@@ -15,6 +15,42 @@ public final class PoLabel: UIView {
     /// Handles links without an explicit tap handler. No URL opens automatically.
     public var onOpenURL: (@MainActor (URL) -> Void)?
 
+    /// Called on the main actor after a new snapshot and its attachments are installed.
+    public var onDisplay: (@MainActor (PoText.Layout) -> Void)?
+    public var isTruncated: Bool { displayedLayout?.isTruncated ?? false }
+    public var numberOfVisibleLines: Int { displayedLayout?.lines.count ?? 0 }
+    public var displayedString: String { displayedLayout?.displayedString ?? "" }
+
+    public var expansion: Expansion? {
+        didSet { invalidate(geometry: true) }
+    }
+    public var isExpanded = false {
+        didSet { if oldValue != isExpanded { invalidate(geometry: true) } }
+    }
+    public var adjustsFontSizeToFitWidth = false {
+        didSet { if oldValue != adjustsFontSizeToFitWidth { invalidate(geometry: true) } }
+    }
+    /// Relative lower bound for single-line fitting. Attachments keep their specified sizes.
+    public var minimumScaleFactor: CGFloat = 0.5 {
+        didSet { if oldValue != minimumScaleFactor { invalidate(geometry: true) } }
+    }
+
+    private var presentation: LabelPresentation {
+        let scale = minimumScaleFactor.isFinite ? min(1, max(0.01, minimumScaleFactor)) : 1
+        return LabelPresentation(expansion: expansion, expanded: isExpanded,
+                                 minimumScale: adjustsFontSizeToFitWidth && lineLimit == 1 ? scale : nil)
+    }
+
+    /// A long press copies from the full source. Selectable labels also support copying.
+    public var isCopyable = false {
+        didSet { if isCopyable != oldValue { configureSelection() } }
+    }
+    public var isSelectable = false {
+        didSet { if isSelectable != oldValue { configureSelection() } }
+    }
+    public var editMenuProvider: (@MainActor (PoText, [UIMenuElement]) -> UIMenu)?
+    var selection: TextSelection?
+
     /// Used by interactive fragments without an explicit highlight style.
     public var defaultHighlightStyle: PoText.HighlightStyle = .automatic
 
@@ -81,6 +117,21 @@ public final class PoLabel: UIView {
         self.init(content(), engine: engine)
     }
 
+    public convenience init(_ text: PoText = PoText(), defaultStyle: PoText.Style,
+                            engine: PoText.LayoutEngine = .coreText, frame: CGRect = .zero) {
+        self.init(text, engine: engine, frame: frame)
+        self.defaultStyle = defaultStyle
+    }
+
+    public convenience init(_ string: String, defaultStyle: PoText.Style, engine: PoText.LayoutEngine = .coreText) {
+        self.init(PoText(string), defaultStyle: defaultStyle, engine: engine)
+    }
+
+    public convenience init(defaultStyle: PoText.Style, engine: PoText.LayoutEngine = .coreText,
+                            @PoTextBuilder _ content: () -> PoText) {
+        self.init(content(), defaultStyle: defaultStyle, engine: engine)
+    }
+
     public required init?(coder: NSCoder) {
         engine = .coreText
         text = PoText()
@@ -100,6 +151,7 @@ public final class PoLabel: UIView {
     public func display(_ layout: PoText.Layout) {
         text = layout.text
         configuration = layout.container.configuration
+        guard presentation.isDefault else { return }
         cache.adopt(layout, engine: engine, defaults: defaultStyle, environment: .init(traits: traitCollection))
     }
 
@@ -107,15 +159,26 @@ public final class PoLabel: UIView {
 
     public override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil { interaction.cancel() }
+        if window == nil {
+            interaction.cancel()
+            clearSelection()
+        }
     }
 
     public override func sizeThatFits(_ size: CGSize) -> CGSize {
         let width = size.width > 0 && size.width.isFinite ? size.width : 1_000_000
         if let size = cache.measuredSize(for: width) { return size }
         let container = configuration.container(CGSize(width: width, height: CGFloat.infinity))
-        let result = engine.measure(text, in: container, environment: .init(traits: traitCollection),
-                                    defaults: defaultStyle)
+        let environment = PoText.Environment(traits: traitCollection)
+        let options = presentation
+        let result: CGSize
+        if options.isDefault {
+            result = engine.measure(text, in: container, environment: environment, defaults: defaultStyle)
+        } else {
+            let (content, bounds) = options.resolve(text.resolvingDefaults(defaultStyle), in: container,
+                                                    engine: engine, environment: environment, cancellable: false)
+            result = engine.measure(content, in: bounds, environment: environment)
+        }
         cache.measurement = (width, result)
         return result
     }
@@ -134,6 +197,7 @@ public final class PoLabel: UIView {
 
     private func invalidate(geometry: Bool) {
         interaction.cancel()
+        clearSelection()
         coordinator.cancel()
         if geometry {
             cache = LabelLayoutCache()
@@ -155,7 +219,8 @@ public final class PoLabel: UIView {
         let environment = PoText.Environment(traits: traitCollection)
         let request = RenderRequest(engine: engine, text: text, defaults: defaultStyle,
                                     container: configuration.container(size), environment: environment,
-                                    alignment: verticalAlignment, cached: cache.reusableLayout(for: size))
+                                    alignment: verticalAlignment, presentation: presentation,
+                                    cached: presentation.isDefault ? cache.reusableLayout(for: size) : nil)
         coordinator.submit(request, async: displaysAsynchronously) { [weak self] result in
             guard let self, self.bounds.size == size else { return }
             self.cache.layout = result?.layout
@@ -165,6 +230,7 @@ public final class PoLabel: UIView {
 
     private func commit(_ value: DisplaySnapshot?) {
         interaction.cancel()
+        clearSelection()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         bitmap.frame = bounds
@@ -184,5 +250,6 @@ public final class PoLabel: UIView {
         snapshot = value
         host.update(value, in: self)
         CATransaction.commit()
+        if let value { onDisplay?(value.layout) }
     }
 }

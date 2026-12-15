@@ -78,7 +78,9 @@ public struct PoText: Sendable, PoTextStyling {
                 value.runs[value.runs.count - 1].utf16Range = last.utf16Range.lowerBound..<end
             }
         }
-        return value.resolvingDefaults(.init(font: base.typography.font, color: base.paint.foreground))
+        var defaults = Style(font: base.typography.font)
+        defaults.paint.foregroundStyle = base.paint.foregroundStyle
+        return value.resolvingDefaults(defaults)
     }
 
     init(string: String, runs: [Run]) {

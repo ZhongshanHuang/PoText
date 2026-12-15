@@ -1,6 +1,27 @@
 import UIKit
 
 extension PoText {
+    /// Stroke width is a percentage of the font size. The mode controls filling.
+    public struct Stroke: Hashable, Sendable {
+        public enum Mode: Hashable, Sendable {
+            case outline
+            case fillAndOutline
+        }
+
+        public let width: CGFloat
+        public let fill: Fill
+        public let mode: Mode
+
+        /// Negative widths use their magnitude. Zero disables the outline.
+        public init(width: CGFloat, fill: Fill, mode: Mode = .fillAndOutline) {
+            self.width = width.isFinite ? abs(width) : 0
+            self.fill = fill
+            self.mode = mode
+        }
+
+        var signedWidth: CGFloat { mode == .outline ? width : -width }
+    }
+
     // MARK: - LineStyle
 
     public struct LineStyle: OptionSet, Hashable, Sendable {

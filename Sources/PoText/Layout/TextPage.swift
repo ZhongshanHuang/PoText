@@ -42,7 +42,9 @@ extension PoText {
         }
 
         while cursor.offset < utf16Count {
-            let line = cursor.line(using: typesetter, width: size.width)
+            let margins = cursor.margins(in: size.width)
+            let availableWidth = margins.availableWidth
+            let line = cursor.line(using: typesetter, width: max(0.001, availableWidth))
             if cursor.needsFullInput(line, length: available) {
                 available = utf16Count
                 typesetter = backend.init(source: input.attributedString(), lineLimit: nil)
@@ -50,15 +52,17 @@ extension PoText {
             }
             guard line.length > 0 else { return false }
             let height = line.height(for: cursor.paragraph)
-            let oversized = line.exceeds(width: size.width) || height > size.height + 0.001
+            let oversized = availableWidth <= 0 || line.exceeds(width: availableWidth) || height > size.height + 0.001
             if cursor.offset > start, oversized || bottom + cursor.spacing + height > size.height + 0.001 {
                 guard emit() else { return false }
             }
             bottom += (cursor.offset == start ? 0 : cursor.spacing) + height
             cursor.advance(line)
             // Only Core Text stretches justified rows to the target width.
-            width = max(width, line.width)
-            if cursor.shouldJustify && engine == .coreText { width = max(width, size.width) }
+            width = max(width, margins.left + line.width + margins.right)
+            if cursor.shouldJustify && engine == .coreText {
+                width = max(width, margins.left + availableWidth + margins.right)
+            }
             if oversized, !emit(oversized: true) { return false }
         }
         return start == cursor.offset || emit()

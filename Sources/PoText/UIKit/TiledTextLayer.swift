@@ -22,7 +22,6 @@ final class TiledTextLayer: CATiledLayer {
     override class func fadeDuration() -> CFTimeInterval { 0 }
 
     override func draw(in context: CGContext) {
-        guard case .tiled(let metrics) = snapshot.surface else { return }
-        PoText.Renderer().draw(snapshot.layout, in: context, at: snapshot.origin, tile: metrics)
+        PoText.Renderer().draw(snapshot.plan, in: context, at: snapshot.origin)
     }
 }

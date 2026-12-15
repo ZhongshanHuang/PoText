@@ -84,7 +84,8 @@ extension PoText.Layout {
     public func render() async throws -> UIImage? {
         let canvas = CGSize(width: container.width.isFinite ? container.width : size.width, height: size.height)
         return try await RenderScheduler.shared.perform(size: canvas, scale: environment.scale) {
-            PoText.Renderer().image(self, size: canvas, origin: .zero)
+            guard !PoText.Renderer.exceedsBitmapLimit(canvas, scale: environment.scale) else { return nil }
+            return PoText.Renderer().image(RenderPlan(self), size: canvas, origin: .zero)
         }
     }
 }

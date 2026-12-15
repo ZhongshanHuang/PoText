@@ -70,6 +70,78 @@ final class PoLabelDemoUITests: XCTestCase {
         XCTAssertEqual(result.label, "Held Solid fill")
     }
 
+    @MainActor
+    func testSelectionHandleInsideScrollView() {
+        let app = XCUIApplication()
+        app.launch()
+        app.cells["editing"].tap()
+        let article = app.staticTexts["editing-article"]
+        XCTAssertTrue(article.waitForExistence(timeout: 5))
+        let origin = article.coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(CGVector(dx: 25, dy: 13)).press(forDuration: 0.8)
+        let inspect = app.descendants(matching: .any)["Inspect"].firstMatch
+        XCTAssertTrue(inspect.waitForExistence(timeout: 4))
+        let handle = origin.withOffset(CGVector(dx: 55, dy: 26))
+        handle.press(forDuration: 0.1, thenDragTo: origin.withOffset(CGVector(dx: 160, dy: 12)))
+        XCTAssertTrue(inspect.waitForExistence(timeout: 4))
+        inspect.tap()
+        let result = app.staticTexts["editing-selection"].label
+        XCTAssertTrue(result.hasPrefix("Selected · Swift gives"), result)
+    }
+
+    @MainActor
+    func testSelectionMenu() {
+        let app = XCUIApplication()
+        app.launch()
+        app.cells["editing"].tap()
+        let article = app.staticTexts["editing-article"]
+        XCTAssertTrue(article.waitForExistence(timeout: 5))
+        let word = article.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 25, dy: 13))
+        word.press(forDuration: 0.8)
+        let inspect = app.descendants(matching: .any)["Inspect"].firstMatch
+        XCTAssertTrue(inspect.waitForExistence(timeout: 4))
+        inspect.tap()
+        let result = app.staticTexts["editing-selection"]
+        XCTAssertEqual(result.label, "Selected · Swift")
+        word.press(forDuration: 0.8)
+        app.descendants(matching: .any)["Select All"].firstMatch.tap()
+        XCTAssertTrue(inspect.waitForExistence(timeout: 4))
+        inspect.tap()
+        XCTAssertTrue(result.label.hasSuffix("preview."))
+    }
+
+    @MainActor
+    func testGradientScopes() {
+        let app = XCUIApplication()
+        app.launch()
+        app.cells["gradient"].tap()
+        let detail = app.staticTexts["gradient-detail"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 5))
+        let initialFrame = app.buttons["Span"].frame
+        let span = detail.label
+        app.buttons["Line"].tap()
+        let line = detail.label
+        XCTAssertNotEqual(line, span)
+        app.buttons["Text"].tap()
+        XCTAssertNotEqual(detail.label, line)
+        XCTAssertEqual(app.buttons["Span"].frame, initialFrame)
+        app.buttons["Span"].tap()
+        XCTAssertEqual(detail.label, span)
+        app.buttons["Stroke"].tap()
+        XCTAssertTrue(app.buttons["Stroke"].isSelected)
+        let outline = XCTAttachment(screenshot: app.screenshot())
+        outline.name = "PoText and Chinese glyph outlines"
+        outline.lifetime = .keepAlways
+        add(outline)
+        app.buttons["Radial"].tap()
+        let radial = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'RADIAL GRADIENT'")).firstMatch
+        XCTAssertTrue(radial.waitForExistence(timeout: 4))
+        for target in ["Background", "Stroke", "Combined", "Fill"] {
+            app.buttons[target].tap()
+            XCTAssertTrue(app.buttons[target].isSelected)
+        }
+    }
+
     func testLaunchPerformance() throws {
         // This measures how long it takes to launch your application.
         measure(metrics: [XCTApplicationLaunchMetric()]) {

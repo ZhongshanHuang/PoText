@@ -125,12 +125,7 @@ private extension DisplaySnapshot {
             let pixels = rect.applying(.init(scaleX: image.scale, y: image.scale))
             return image.cgImage?.cropping(to: pixels)
         }
-        let metrics: PoText.Renderer.TileMetrics? = switch surface {
-        case .tiled(let tile): tile
-        case .bitmap(_, let tile): tile
-        }
         let offset = CGPoint(x: origin.x - rect.minX, y: origin.y - rect.minY)
-        return PoText.Renderer().image(layout, size: rect.size, origin: offset, tile: metrics,
-                                       highlight: highlight)?.cgImage
+        return PoText.Renderer().image(plan, size: rect.size, origin: offset, highlight: highlight)?.cgImage
     }
 }

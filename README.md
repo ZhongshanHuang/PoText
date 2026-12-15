@@ -1,7 +1,7 @@
 # PoText
 
 PoText builds rich text in Swift, lays it out with Core Text or TextKit 1 and displays it in UIKit.
-The package requires Swift Tools 6.4 or later and supports iOS 15 and later.
+The package requires Swift Tools 6.4 or later and supports iOS 16 and later.
 See [Rendering](Docs/Rendering.md) for ownership, range semantics, limits and tests.
 
 ## Compose text
@@ -28,6 +28,47 @@ conditional branches, loops and Foundation rich text. Local properties override
 defaults individually. A modifier applied to a constructed `PoText` updates all runs.
 Adjacent plain strings never inherit actions from a previous fragment.
 
+## Edit ranges and matches
+
+```swift
+let note = PoText("Swift for @sam and @lee")
+    .matching("Swift") { $0.font(.headline) }
+    .matching(/@\w+/) { mention in
+        mention.foregroundColor(.systemBlue).onTap { print($0.selectedString) }
+    }
+let first = note.subtext(in: 0..<5)
+let marked = note.applying(in: 0..<5) { $0.backgroundColor(.yellow) }
+let revised = note.replacing("for") { PoText("by").underline() }
+let anonymous = note.replacing(/@\w+/) { "Anonymous" }
+```
+
+Use UTF-16 offsets from a page or hit, or a range of indices from the
+original string. `subtext(in:)` rebases the runs to zero and preserves styles,
+handlers and attachments. `applying(in:)` passes that fragment to the transform.
+`replacing(in:)` builds fresh content. Use an empty valid range to insert text.
+Invalid UTF-16 ranges, including boundaries inside one character, produce an
+empty slice and leave edits unchanged.
+
+Literal and Swift Regex matches can cross runs. Each edit processes the original
+nonoverlapping matches in order, skipping empty matches. The transform can
+return a fragment of any length. New content retains its own formatting.
+
+## Control paragraph layout
+
+```swift
+let story = PoText("A short introduction.\nThe next paragraph.")
+    .font(.system(size: 16)).lineHeight(24).paragraphSpacing(10)
+    .firstLineHeadIndent(24).headIndent(8).tailIndent(-12)
+```
+
+`lineHeight(_:)` sets both height bounds. For flexible rows, use
+`lineHeightMultiple(_:)`, `minimumLineHeight(_:)` and `maximumLineHeight(_:)`.
+The multiple applies before the bounds. A tight fixed height can cause tall
+glyphs or attachments to extend outside their row. Use a minimum for Dynamic Type.
+The first run of each paragraph supplies its settings. First-line and subsequent
+indents are independent. A negative tail indent reserves trailing space and a
+positive value sets an end position from the leading edge.
+
 ## Reuse a label
 
 `PoLabel.font`, `foregroundColor` and `alignment` now set persistent defaults.
@@ -50,10 +91,103 @@ status.textColor = .secondaryLabel
 status.textAlignment = .center
 ```
 
-Set `label.defaultStyle` to replace all defaults. Use `label.text` for the
+Pass a default style when constructing a label or replace it later with
+`label.defaultStyle = style` or `label.defaultStyle(style)`.
+
+```swift
+let caption = PoText.Style.body.foregroundColor(.secondaryLabel)
+let label = PoLabel(defaultStyle: caption, engine: .textKit1) {
+    "Uploaded by "
+    PoText("Avery").foregroundColor(.systemBlue)
+}
+let status = PoLabel("Ready", defaultStyle: caption)
+status.defaultStyle(.headline).lineLimit(2)
+```
+
+Use `label.text` for the
 original value and `label.displayedLayout?.text` for the committed styles.
 To override explicit colors throughout the current text, use
 `label.text = label.text.foregroundColor(.red)`.
+
+## Gradients for text, backgrounds and outlines
+
+Use `foregroundStyle(_:)`, `backgroundStyle(_:)` and `stroke(width:style:mode:)`
+on a fragment, a reusable style or a label. Each accepts a solid color,
+a linear gradient or a radial gradient. Linear gradients default to left
+to right, with evenly spaced colors.
+
+```swift
+let sunrise = PoText.Fill.linearGradient(colors: [.systemOrange, .systemPink])
+let title = PoText {
+    "Hello "
+    PoText("PoText").font(.bold(size: 32)).foregroundStyle(sunrise)
+}
+
+let glow = PoText.Fill.radialGradient(
+    colors: [.white, .systemYellow, .systemOrange],
+    center: .center, radius: 0.6
+)
+let badge = PoText("PoText").font(.bold(size: 36))
+    .foregroundStyle(glow)
+    .backgroundStyle(.linearGradient(colors: [.systemIndigo, .black]))
+    .stroke(width: 2, style: sunrise, mode: .fillAndOutline)
+
+let label = PoLabel("First line\nSecond line").lineLimit(nil)
+    .foregroundStyle(.linearGradient(
+        stops: [.init(color: .systemPink, location: 0),
+                .init(color: .systemPurple, location: 0.4),
+                .init(color: .systemBlue, location: 1)],
+        startPoint: .top, endPoint: .bottom, scope: .line
+    ))
+```
+
+Stroke width is a percentage of the font size. Use `.outline` for hollow
+letters or `.fillAndOutline` to keep the foreground. A reusable stroke
+defaults to `.fillAndOutline`.
+
+```swift
+let outline = PoText.Stroke(width: 3, fill: sunrise, mode: .outline)
+let word = PoText("Outline").stroke(outline)
+let heading = PoLabel("Title").stroke(outline)
+heading.stroke = nil
+```
+
+With an explicit mode, widths use their magnitude. The existing
+`stroke(width:color:)` and `stroke(width:style:)` overloads use signed widths.
+Positive draws only the outline, negative keeps the foreground, and zero
+disables the outline in both APIs. The Foundation bridge uses signed widths.
+On a label, `backgroundStyle` fills the text runs and leaves the view's
+`backgroundColor` unchanged. Each fill tracks its own scope.
+
+| Scope | Gradient bounds |
+| --- | --- |
+| `.span` (default) | A continuous range with the same fill, across fonts, actions and line breaks |
+| `.line` | Each part of that range on a single line |
+| `.text` | All displayed lines, including text with other styles |
+
+Points use physical coordinates from the top left. For a diagonal, try
+`.topLeft` to `.bottomRight`. Radial gradients are circular. The radius is
+a fraction of the longer side of the selected bounds and defaults to 0.5.
+The last color continues outside the circle. Both gradients accept
+`colors:` or `stops:`. Stop locations are clamped to 0...1 and sorted.
+An empty gradient uses `.label`. A single stop, identical endpoints or
+a nonpositive radius use the first color. Emoji retain their native colors.
+Try the gradient screen in PoLabelDemo to compare the three scopes.
+
+`foregroundColor(_:)` and `foregroundStyle(_:)` replace the same fill.
+Label defaults still respect explicit fragment styles. Read `label.foregroundStyle`
+to retrieve a gradient. The solid-color getters return nil for gradients.
+Custom colors can resolve on a worker. Use `PoText.dynamicColor` to require
+a `@Sendable` provider at the call site. Use its traits argument and avoid
+capturing views or other main-actor state. Existing dynamic UIColors must
+also support resolution off the main actor.
+
+```swift
+let accent = PoText.dynamicColor { traits in
+    traits.userInterfaceStyle == .dark ? .cyan : .blue
+}
+let text = PoText("Accent").foregroundStyle(.linearGradient(colors: [accent, .systemPink]))
+```
 
 ## Choose a layout engine
 
@@ -88,6 +222,52 @@ Head, middle and tail truncation accept custom text. Both engines use only
 the text before the first hard line break in a token.
 A hit on a token has origin `.token` and its range
 is relative to the token. A visible suffix retains the original source offsets.
+
+For one-way expansion, set `label.expansion = .init(expand: PoText("… More"))`.
+Pass a `collapse` token to let readers fold the text again. In both cases,
+give the label a positive line limit and let its intrinsic height grow.
+Set `isExpanded = false` to reset the preview when reusing a cell.
+
+```swift
+label.lineLimit = 3
+label.expansion = .init(expand: PoText("… More").foregroundColor(.systemBlue),
+                        collapse: PoText(" Less").foregroundColor(.systemBlue))
+label.isExpanded = false
+label.onDisplay = { layout in
+    print(layout.isTruncated, layout.lines.count, layout.displayedString)
+}
+```
+
+`onDisplay` runs on the main actor after a snapshot is committed, including
+its attachments. Cancelled requests and clearing the label produce no callback.
+For tiled content the callback reports layout installation. Individual tiles
+draw asynchronously. `isTruncated`, `numberOfVisibleLines` and `displayedString`
+read the latest committed layout. `label.text` always keeps the original content.
+
+To fit a single line, set `adjustsFontSizeToFitWidth = true` and optionally
+`minimumScaleFactor` (default 0.5). Fonts scale together. Attachments, kerning
+and paragraph spacing keep their sizes. Hard breaks and multiline labels skip
+fitting. Truncation still applies at the minimum scale.
+
+## Copy and select
+
+Set `label.isCopyable = true` to long press for a full-text Copy menu.
+Set `isSelectable = true` to select a word, drag either handle, copy a range
+or select all. An explicit fragment long press takes precedence. Both options
+are off by default. A selection uses UTF-16 offsets in the committed source.
+Select All includes hidden content and excludes truncation and expansion controls.
+Copy puts the plain string on the pasteboard. Use `selectedText` for the rich
+fragment, `selectedRange` for its offsets and `clearSelection()` to dismiss.
+
+```swift
+label.isSelectable = true
+label.editMenuProvider = { selected, actions in
+    let inspect = UIAction(title: "Inspect") { _ in print(selected.string) }
+    return UIMenu(children: actions + [inspect])
+}
+```
+
+Try the `editing` screen in PoLabelDemo for a working example.
 
 ## Handle interactions
 
@@ -235,6 +415,11 @@ and attachment values. Foundation links round-trip as URLs. The bridge drops
 unknown attributes and excludes executable handlers in both directions.
 Hosted views and layers round-trip through NSAttributedString as placeholders
 with their original size and alignment.
-Swift AttributedString conversion can drop PoText-specific keys.
+NSAttributedString preserves each gradient under a PoText-specific key and
+uses its first color for standard foreground, background or stroke display.
+On reimport, changing or removing a standard color overrides the corresponding
+gradient in the edited range. A color equal to the exported fallback preserves
+the gradient. Swift AttributedString
+conversion can drop PoText-specific keys.
 
 Open `PoLabelDemo/PoLabelDemo.xcodeproj` to try the updated examples.

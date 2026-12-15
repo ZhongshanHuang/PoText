@@ -50,6 +50,10 @@ extension ViewController: UITableViewDataSource, UITableViewDelegate {
         switch type {
         case .highlight:
             vc = HighlightViewController()
+        case .editing:
+            vc = EditingViewController()
+        case .gradient:
+            vc = GradientViewController()
         case .shadow:
             vc = ShadowViewController()
         case .foregroundBorder:
@@ -99,6 +103,8 @@ class Cell: UITableViewCell {
 
 enum DemoType: String, CaseIterable {
     case highlight
+    case gradient
+    case editing
     case shadow
     case foregroundBorder
     case backgroundBorder

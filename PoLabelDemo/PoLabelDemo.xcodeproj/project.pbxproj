@@ -25,6 +25,8 @@
 		6C9CB83D2B9EE236004839D0 /* ExampleBaseViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C9CB82D2B9EE19D004839D0 /* ExampleBaseViewController.swift */; };
 		6C9CB83E2B9EE238004839D0 /* ForegroundBorderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C9CB82E2B9EE19D004839D0 /* ForegroundBorderViewController.swift */; };
 		6C9CB8402B9EE23E004839D0 /* KernViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C9CB8312B9EE19D004839D0 /* KernViewController.swift */; };
+		E67ABE4F1E084798A853BE9F /* GradientViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B8F7820CF5440DA975899A3 /* GradientViewController.swift */; };
+		9359B9500B984AF3B9E7D365 /* EditingViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A6EB5BE85EB41FA9D71AF44 /* EditingViewController.swift */; };
 		6C9CB8432B9EE244004839D0 /* ShadowViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C9CB8342B9EE19D004839D0 /* ShadowViewController.swift */; };
 		6C9CB8442B9EE247004839D0 /* StrikethroughViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C9CB8352B9EE19D004839D0 /* StrikethroughViewController.swift */; };
 		6C9CB8452B9EE249004839D0 /* StrokeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C9CB8362B9EE19D004839D0 /* StrokeViewController.swift */; };
@@ -79,6 +81,8 @@
 		6C9CB82E2B9EE19D004839D0 /* ForegroundBorderViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForegroundBorderViewController.swift; sourceTree = "<group>"; };
 		6C9CB8302B9EE19D004839D0 /* HighlightViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighlightViewController.swift; sourceTree = "<group>"; };
 		6C9CB8312B9EE19D004839D0 /* KernViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernViewController.swift; sourceTree = "<group>"; };
+		3B8F7820CF5440DA975899A3 /* GradientViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradientViewController.swift; sourceTree = "<group>"; };
+		5A6EB5BE85EB41FA9D71AF44 /* EditingViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditingViewController.swift; sourceTree = "<group>"; };
 		6C9CB8342B9EE19D004839D0 /* ShadowViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShadowViewController.swift; sourceTree = "<group>"; };
 		6C9CB8352B9EE19D004839D0 /* StrikethroughViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrikethroughViewController.swift; sourceTree = "<group>"; };
 		6C9CB8362B9EE19D004839D0 /* StrokeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrokeViewController.swift; sourceTree = "<group>"; };
@@ -184,6 +188,8 @@
 				6C9CB82E2B9EE19D004839D0 /* ForegroundBorderViewController.swift */,
 				6C9CB8302B9EE19D004839D0 /* HighlightViewController.swift */,
 				6C9CB8312B9EE19D004839D0 /* KernViewController.swift */,
+				3B8F7820CF5440DA975899A3 /* GradientViewController.swift */,
+				5A6EB5BE85EB41FA9D71AF44 /* EditingViewController.swift */,
 				6C9CB8342B9EE19D004839D0 /* ShadowViewController.swift */,
 				6C9CB8352B9EE19D004839D0 /* StrikethroughViewController.swift */,
 				6C9CB8362B9EE19D004839D0 /* StrokeViewController.swift */,
@@ -366,6 +372,8 @@
 				6C9CB7FF2B9EE158004839D0 /* ViewController.swift in Sources */,
 				6C9CB7FB2B9EE158004839D0 /* AppDelegate.swift in Sources */,
 				6C9CB84F2B9EE99B004839D0 /* UIView+extension.swift in Sources */,
+				E67ABE4F1E084798A853BE9F /* GradientViewController.swift in Sources */,
+				9359B9500B984AF3B9E7D365 /* EditingViewController.swift in Sources */,
 				6C9CB8432B9EE244004839D0 /* ShadowViewController.swift in Sources */,
 				6C9CB8442B9EE247004839D0 /* StrikethroughViewController.swift in Sources */,
 				6C9CB83B2B9EE232004839D0 /* BackgroundBorderViewController.swift in Sources */,
@@ -483,7 +491,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -545,7 +553,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
@@ -635,7 +643,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = www.potato.PoLabelDemoTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -653,7 +661,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = www.potato.PoLabelDemoTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";

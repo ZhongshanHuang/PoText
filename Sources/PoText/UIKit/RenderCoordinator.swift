@@ -1,15 +1,17 @@
 import UIKit
 
 struct DisplaySnapshot: Sendable {
-    let layout: PoText.Layout
+    let source: PoText
+    let plan: RenderPlan
+    var layout: PoText.Layout { plan.layout }
     enum Surface: Sendable {
-        case bitmap(UIImage, PoText.Renderer.TileMetrics?)
-        case tiled(PoText.Renderer.TileMetrics)
+        case bitmap(UIImage)
+        case tiled
     }
 
     let surface: Surface
     var image: UIImage? {
-        if case .bitmap(let image, _) = surface { return image }
+        if case .bitmap(let image) = surface { return image }
         return nil
     }
     let origin: CGPoint
@@ -27,6 +29,7 @@ struct RenderRequest: Sendable {
     let container: PoText.Container
     let environment: PoText.Environment
     let alignment: PoText.VerticalAlignment
+    let presentation: LabelPresentation
     let cached: PoText.Layout?
 
     var size: CGSize { CGSize(width: container.width, height: container.height) }
@@ -36,9 +39,10 @@ struct RenderRequest: Sendable {
     func render() -> DisplaySnapshot? {
         // Merge on the render worker. Synchronous size queries only resolve
         // attributes for the ranges they actually measure.
-        let content = text.resolvingDefaults(defaults)
+        let (content, bounds) = presentation.resolve(text.resolvingDefaults(defaults), in: container,
+                                                     engine: engine, environment: environment, cancellable: true)
         let layout = cached?.restyled(content, environment: environment)
-            ?? engine.layoutForWorker(content, in: container, environment: environment)
+            ?? engine.layoutForWorker(content, in: bounds, environment: environment)
         guard !Task.isCancelled else { return nil }
         let extra = max(0, size.height - layout.size.height)
         let y: CGFloat = switch alignment {
@@ -47,18 +51,16 @@ struct RenderRequest: Sendable {
         case .bottom: extra
         }
         let origin = CGPoint(x: 0, y: y)
+        let plan = RenderPlan(layout, tiled: needsTiles)
         let surface: DisplaySnapshot.Surface
         if needsTiles {
-            surface = .tiled(.init(layout))
+            surface = .tiled
         } else {
-            guard let image = PoText.Renderer().image(layout, size: size, origin: origin) else { return nil }
-            // Bound work on the main thread when a long label needs a pressed patch.
-            let interactive = layout.lines.count > 8 &&
-                (layout.text.runs.contains { $0.action != nil } || layout.token.runs.contains { $0.action != nil })
-            surface = .bitmap(image, interactive ? .init(layout) : nil)
+            guard let image = PoText.Renderer().image(plan, size: size, origin: origin) else { return nil }
+            surface = .bitmap(image)
         }
         guard !Task.isCancelled else { return nil }
-        return DisplaySnapshot(layout: layout, surface: surface, origin: origin, attachments: layout.attachments)
+        return DisplaySnapshot(source: text, plan: plan, surface: surface, origin: origin, attachments: layout.attachments)
     }
 }
 

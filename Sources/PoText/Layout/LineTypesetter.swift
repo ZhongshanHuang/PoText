@@ -26,7 +26,10 @@ extension ShapedLine {
 
     func height(for style: PoText.ParagraphStyle) -> CGFloat {
         let multiple = style.lineHeightMultiple ?? 1
-        return max(1, (ascent + descent) * (multiple > 0 ? multiple : 1))
+        var height = (ascent + descent) * (multiple.isFinite && multiple > 0 ? multiple : 1)
+        if let upper = style.maximumLineHeight, upper.isFinite, upper > 0 { height = min(height, upper) }
+        if let lower = style.minimumLineHeight, lower.isFinite { height = max(height, lower) }
+        return max(1, height)
     }
 }
 

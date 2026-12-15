@@ -71,18 +71,78 @@ geometry.
    boundaries. A token wider than the available slot is shortened at a character
    boundary. PoText.IndexMap records the retained prefix, token and suffix. Both
    source and token offsets are logical UTF-16 offsets even for RTL runs.
-   Initial layout and restyling both inherit the font and foreground color
+   Initial layout and restyling both inherit the font and foreground fill
    of the last line and cut tokens before their first hard line break.
 4. PoText.Layout captures glyphs, fonts, positions and hit regions. CTLine,
    CTTypesetter, delegate objects and CTRun are local to layout. Public
    geometry queries never acquire a lock or invoke the typesetter.
-5. PoText.Renderer draws in UIKit coordinates using Core Graphics and Core Text.
+5. RenderPlan inspects the displayed source and token ranges after defaults and
+   truncation have been resolved. It keeps the layout and only prepares the
+   gradient, border and clipping data needed for this snapshot. Changing paint
+   rebuilds the plan while compatible layouts continue to share glyphs.
+6. PoText.Renderer draws in UIKit coordinates using Core Graphics and Core Text.
    It resolves dynamic colors within the request's traits. The renderer draws
    images. Each label's AttachmentHost invokes the fragment's view or layer
    factory on the main actor. It reuses a mounted object while the factory
    identity, source or token origin, and UTF-16 offset remain the same.
    Removing an occurrence detaches its object. Reusing a fragment in another
    position or label creates a separate object.
+
+## Drawing and clipping
+
+DisplaySnapshot shares one immutable RenderPlan between the initial image,
+tiled layer and pressed patches. A standalone draw prepares a plan for its
+layout. Plain, noninteractive bitmaps skip border and gradient planning and
+the font bounds scan. Long interactive labels and tiles use TileMetrics to
+include glyph overhang, baseline shifts, strokes and shadows in the row query.
+
+BorderPlan merges contiguous rectangles once. Block and inline entries stay in
+separate arrays in draw order. Each entry stores its first and last row.
+Drawing uses a binary search on the last row to find the first intersecting
+entry, then stops after the last visible start row. Clipping accounts for
+border insets, stroke and shadow extents. Drawing the entire merged rectangle
+preserves rounded corners across tile boundaries.
+
+TextRenderer controls pass order. FillRenderer resolves gradients and paints
+backgrounds. Solid colors and gradients use the same bounds and pixel edges.
+GlyphRenderer draws glyphs and masks, and DecorationRenderer draws underline
+and strikethrough segments. Native drawing resources stay local to a draw.
+
+For strokes, GlyphRenderer obtains each outline from its resolved font and
+normalizes the path using nonzero winding before positioning it. This removes
+seams between overlapping components while preserving holes and keeping
+neighboring glyphs independent. Solid and gradient outlines use the same
+paths. Each draw caches up to 512 unpositioned contours by font and glyph.
+Unstroked text and native color glyphs bypass path extraction.
+
+## Gradient rendering
+
+Both engines supply glyph batches to the same renderer. GradientPlan
+groups fragments in logical order using display offsets. Foreground, background
+and outline spans advance independently. A different fill, attachment or
+truncation token starts a new span. Tokens inherit the foreground and font
+and can specify their own background and outline. TextKit can extend a newline's selection to
+the edge of the container, so span bounds use only the occupied part of the line.
+Tiles and long interactive labels share the plan across redraws.
+
+Each draw call resolves stops into sRGB using the layout traits and caches
+Core Graphics gradients locally by stop list. The renderer paints borders,
+text backgrounds and press backgrounds before drawing the glyphs. Background
+gradients are clipped to the occupied fragment rectangles. Linear endpoints
+and radial centers use layout coordinates. The radius scales with the longer
+side of the selected bounds. Fill masks use the positioned font boxes and
+stroke masks use the outline bounds expanded by the line width. The source-in blend
+uses gradient coordinates relative to the full region, including for a clipped
+tile or highlight patch. A press can temporarily replace the foreground
+without shifting the gradient on surrounding text. Color glyph batches draw
+directly. Negative stroke widths add an outline after filling. Positive
+widths draw only the outline. Unspecified decoration and stroke colors
+use the first stop.
+
+Gradient payloads and the optional stroke descriptor use indirect storage.
+Solid foregrounds and backgrounds keep their UIColor inline. With Swift 6.4.2
+on the arm64 iOS 27.0 simulator, the array stride of PoText.Run was 320 bytes
+in Debug. This excludes referenced storage for effects and gradient stops.
 
 ## Pagination
 
@@ -91,7 +151,11 @@ and also accepts `.textKit1`. Each engine uses its layout prefix policy for
 early stopping and can switch once to the full input as enumeration advances.
 TextKit 1 reuses one native text container across page boundaries at a fixed
 width. LineCursor shares break selection,
-paragraph state and spacing with LayoutBuilder. Pagination carries the first
+paragraph state, indents and spacing with LayoutBuilder. A row uses the
+first-line indent after a paragraph break and the head indent after wrapping,
+including when the next row starts a page. Height limits apply after the
+line-height multiple. The baseline stays centered within the adjusted row.
+Pagination carries the first
 overflowing line onto the next page and resets spacing at page starts.
 The callback receives the UTF-16 source range and pixel-rounded occupied size.
 It can stop enumeration by returning false. No glyph batches, hit maps, or
@@ -104,7 +168,8 @@ an oversized attachment. The caller must enlarge the viewport or scale the
 content to show that line. Occupied sizes are rounded up to the pixel grid.
 Character wrapping keeps CRLF together. Core Text justifies wrapped lines
 except at paragraph endings. A standalone page substring is its own document,
-so its last line is also an ending. Different engines can yield different
+so its last line is also an ending. When displaying a slice that begins
+mid-paragraph, set its first-line indent to the continuation indent. Different engines can yield different
 breaks. Persist a source offset for reading progress.
 
 ## Display consistency
@@ -159,6 +224,19 @@ layout or opting into clearsBeforeDisplay removes the previous presentation.
 Cancel a press when replacing its snapshot. A consumed long press cannot also
 trigger a tap.
 
+Expansion and single-line fitting share a presentation step for measurement
+and display. The fitting probe uses clipping and unlimited height to detect
+width overflow. It checks the minimum scale before searching for the largest
+fitting scale, with at most ten bisections. Labels using these options rebuild
+geometry when presenting changes. Other labels retain the direct cache path.
+
+The committed snapshot also retains the original value for selection.
+A long press on a selectable label maps a visible cluster to a source word
+on that line. The selection and menu exclude synthetic controls. A handle
+drag updates the range using visible clusters, and Select All includes the
+full source. Selection layers and menu state are cleared on replacement.
+An explicit long-press action owns the touch even when selection is enabled.
+
 ## Scheduling and limits
 
 The shared scheduler runs up to half the active CPU count, clamped to 1–4 jobs.
@@ -204,7 +282,7 @@ xcodebuild -project PoLabelDemo/PoLabelDemo.xcodeproj -scheme PoLabelDemo \
 ```
 
 The UI test runner targets iOS 17+ for the installed XCTest runtime. The
-library and demo app still target iOS 15.
+library and demo app still target iOS 16.
 
 ### Local diagnostic sample
 
