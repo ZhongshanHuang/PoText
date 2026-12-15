@@ -4,15 +4,15 @@ import Testing
 
 @MainActor
 @Suite struct DisplayTests {
-    private func makeLabel(_ text: PoText, engine: TextLayoutEngine, width: CGFloat = 210) -> PoLabel {
+    private func makeLabel(_ text: PoText, engine: PoText.LayoutEngine, width: CGFloat = 210) -> PoLabel {
         let label = PoLabel(text, engine: engine, frame: CGRect(x: 0, y: 0, width: width, height: 60))
         label.displaysAsynchronously = false
         label.layoutIfNeeded()
         return label
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func oldPixelsKeepTheirActionsUntilCommit(engine: TextLayoutEngine) throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func oldPixelsKeepTheirActionsUntilCommit(engine: PoText.LayoutEngine) throws {
         var events = [String]()
         let label = makeLabel(PoText("Read").onTap { events.append("first") }, engine: engine)
         func tap() {
@@ -33,8 +33,8 @@ import Testing
         #expect(label.snapshot == nil)
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func adjacentHandlersSurvivePrelayout(engine: TextLayoutEngine) async throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func adjacentHandlersSurvivePrelayout(engine: PoText.LayoutEngine) async throws {
         var events = [String]()
         let text = PoText {
             PoText("Go").onTap { events.append("first") }
@@ -45,13 +45,13 @@ import Testing
             }.onTap { events.append($0.selectedString) }
         }
         let label = makeLabel(PoText(), engine: engine)
-        let layout = try await PoText.layout(text, width: 210, lineLimit: 1, engine: engine,
+        let layout = try await text.layout(width: 210, lineLimit: 1, engine: engine,
                                              environment: .init(traits: label.traitCollection))
         label.display(layout)
         label.layoutIfNeeded()
         let snapshot = try #require(label.snapshot)
         for offset in [0, 2, 4, 10] {
-            let rect = try #require(snapshot.layout.rects(for: offset..<(offset + 1)).first)
+            let rect = try #require(snapshot.layout.rects(forUTF16Range: offset..<(offset + 1)).first)
             let point = CGPoint(x: rect.midX, y: rect.midY + snapshot.origin.y)
             #expect(label.interaction.begin(point, label: label, snapshot: snapshot))
             label.interaction.end()
@@ -59,8 +59,8 @@ import Testing
         #expect(events == ["first", "second", "Read more", "Read more"])
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func foundationLinkRequiresOptInAndRespectsLocalTap(engine: TextLayoutEngine) throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func foundationLinkRequiresOptInAndRespectsLocalTap(engine: PoText.LayoutEngine) throws {
         let url = try #require(URL(string: "https://example.com/read"))
         let text = PoText(NSAttributedString(string: "Read", attributes: [.link: url.absoluteString]))
         let label = makeLabel(text, engine: engine)
@@ -80,8 +80,8 @@ import Testing
         #expect(opened == [url])
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func longPressSuppressesTapAndMovementCancels(engine: TextLayoutEngine) {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func longPressSuppressesTapAndMovementCancels(engine: PoText.LayoutEngine) {
         var events = [String]()
         let text = PoText("Read")
             .onTap { events.append($0.selectedString) }
@@ -101,8 +101,8 @@ import Testing
         #expect(events == ["long", "Read"])
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func hostedControlAndTokenAreDisjoint(engine: TextLayoutEngine) throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func hostedControlAndTokenAreDisjoint(engine: PoText.LayoutEngine) throws {
         let switchSize = UISwitch().sizeThatFits(.zero)
         let text = PoText {
             PoText.attachment(size: switchSize) { UISwitch() }
@@ -114,7 +114,7 @@ import Testing
         label.configuration.truncation = .tail(PoText("more").onTap { selected = $0.selectedString })
         label.layoutIfNeeded()
         let snapshot = try #require(label.snapshot)
-        let token = try #require(snapshot.layout.rects(for: 0..<4, in: .token).first)
+        let token = try #require(snapshot.layout.rects(forUTF16Range: 0..<4, in: .token).first)
         #expect(toggle.superview === label)
         #expect(toggle.frame.maxX <= token.minX + 0.01)
         let point = CGPoint(x: token.midX, y: token.midY + snapshot.origin.y)
@@ -133,8 +133,8 @@ import Testing
         #expect(remounted.superview == nil)
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func attachmentFactoriesAreLazyAndScopedToEachLabel(engine: TextLayoutEngine) async throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func attachmentFactoriesAreLazyAndScopedToEachLabel(engine: PoText.LayoutEngine) async throws {
         var views = [UIView]()
         var layers = [CALayer]()
         let size = CGSize(width: 24, height: 18)
@@ -149,7 +149,7 @@ import Testing
             return layer
         }
         let text = PoText { item; item; badge }
-        let layout = try await PoText.layout(text, width: 210, lineLimit: 1, engine: engine)
+        let layout = try await text.layout(width: 210, lineLimit: 1, engine: engine)
         _ = try await layout.render()
         #expect(views.isEmpty && layers.isEmpty)
 
@@ -178,8 +178,8 @@ import Testing
         #expect(views[2].superview === second && layers[1].superlayer === second.layer)
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func attachmentFactoriesDistinguishSourceAndToken(engine: TextLayoutEngine) throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func attachmentFactoriesDistinguishSourceAndToken(engine: PoText.LayoutEngine) throws {
         let item = PoText.attachment(size: CGSize(width: 18, height: 20)) { UIView() }
         let text = PoText { item; String(repeating: "long ", count: 40) }
         let label = makeLabel(text, engine: engine)
@@ -187,7 +187,7 @@ import Testing
         label.layoutIfNeeded()
         let layout = try #require(label.displayedLayout)
         #expect(layout.attachments.map(\.position) == [
-            TextPosition(origin: .source, offset: 0), TextPosition(origin: .token, offset: 0)
+            PoText.Position(origin: .source, offset: 0), PoText.Position(origin: .token, offset: 0)
         ])
         #expect(label.subviews.count == 2)
         label.configuration.truncation = .clip
@@ -195,8 +195,8 @@ import Testing
         #expect(label.subviews.count == 1)
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func rapidChangesCommitLatestRequest(engine: TextLayoutEngine) async throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func rapidChangesCommitLatestRequest(engine: PoText.LayoutEngine) async throws {
         let label = makeLabel(PoText("old"), engine: engine)
         label.displaysAsynchronously = true
         for index in 0..<30 {
@@ -210,10 +210,10 @@ import Testing
         #expect(label.displayedLayout?.text.string == "item 29")
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func prelayoutReflowsFromOriginalText(engine: TextLayoutEngine) async throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func prelayoutReflowsFromOriginalText(engine: PoText.LayoutEngine) async throws {
         let text = PoText(String(repeating: "中文ABC", count: 20))
-        let layout = try await PoText.layout(text, width: 120, lineLimit: 1, engine: engine)
+        let layout = try await text.layout(width: 120, lineLimit: 1, engine: engine)
         let label = makeLabel(PoText(), engine: engine, width: 120)
         label.display(layout)
         label.layoutIfNeeded()
@@ -225,8 +225,8 @@ import Testing
         #expect(label.text.string == text.string)
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func restylingReusesGlyphPositionsAndChangesPixels(engine: TextLayoutEngine) throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func restylingReusesGlyphPositionsAndChangesPixels(engine: PoText.LayoutEngine) throws {
         let label = makeLabel(PoText("MMMM").foregroundColor(.red), engine: engine)
         let first = try #require(label.snapshot)
         label.text = label.text.foregroundColor(.blue)
@@ -240,9 +240,9 @@ import Testing
         #expect(label.sizeThatFits(label.bounds.size) == first.layout.size)
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func cancellationAndConcurrentRendering(engine: TextLayoutEngine) async throws {
-        let layout = try await PoText.layout(PoText("PoText ✅"), width: 200, engine: engine)
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func cancellationAndConcurrentRendering(engine: PoText.LayoutEngine) async throws {
+        let layout = try await PoText("PoText ✅").layout(width: 200, engine: engine)
         let images = try await withThrowingTaskGroup(of: Bool.self) { group in
             for _ in 0..<12 { group.addTask { try await layout.render()?.cgImage != nil } }
             var count = 0
@@ -255,13 +255,13 @@ import Testing
         await #expect(throws: CancellationError.self) { try await task.value }
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func foreignPrelayoutKeepsLabelEngine(engine: TextLayoutEngine) throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func foreignPrelayoutKeepsLabelEngine(engine: PoText.LayoutEngine) throws {
         let label = makeLabel(PoText("old"), engine: engine, width: 180)
-        let other: TextLayoutEngine = engine == .coreText ? .textKit1 : .coreText
+        let other: PoText.LayoutEngine = engine == .coreText ? .textKit1 : .coreText
         let text = PoText(String(repeating: "Read more ", count: 10))
-        let container = TextContainer(width: 180, lineLimit: 2, truncation: .middle())
-        let environment = TextEnvironment(traits: label.traitCollection)
+        let container = PoText.Container(width: 180, lineLimit: 2, truncation: .middle())
+        let environment = PoText.Environment(traits: label.traitCollection)
         let layout = other.layout(text, in: container, environment: environment)
         label.display(layout)
         #expect(label.engine == engine)

@@ -15,7 +15,7 @@ import UIKit
         }
         #expect(text.string == "ABB👩🏽‍💻")
         #expect(text.runs.count == 2)
-        #expect(text.length == text.string.utf16.count)
+        #expect(text.utf16Count == text.string.utf16.count)
         #expect(text.runs[0].style.paint.foreground == .red)
         #expect(text.runs[1].style.paint.foreground == .blue)
         #expect(text.runs[1].action == nil)
@@ -43,37 +43,37 @@ import UIKit
         #expect(PoText(link.nsAttributedString).runs == link.runs)
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func suffixAndTokenUseDifferentDomains(engine: TextLayoutEngine) throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func suffixAndTokenUseDifferentDomains(engine: PoText.LayoutEngine) throws {
         let text = PoText {
             "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
             PoText("END").onTap {}
         }
         let token = PoText("…").onTap {}
-        for mode in [TextContainer.Truncation.middle(token), .head(token)] {
+        for mode in [PoText.Container.Truncation.middle(token), .head(token)] {
             let layout = engine.layout(text, in: .init(width: 128, lineLimit: 1, truncation: mode))
             #expect(layout.isTruncated)
             #expect(layout.text.string == text.string)
-            let suffix = try #require(layout.rects(for: 26..<29).first)
+            let suffix = try #require(layout.rects(forUTF16Range: 26..<29).first)
             let hit = try #require(layout.hitTest(.init(x: suffix.midX, y: suffix.midY)))
             #expect(hit.action == text.runs.last?.action)
-            #expect(hit.range == 26..<29)
+            #expect(hit.utf16Range == 26..<29)
             #expect(hit.position.origin == .source)
-            let rect = try #require(layout.rects(for: 0..<1, in: .token).first)
+            let rect = try #require(layout.rects(forUTF16Range: 0..<1, in: .token).first)
             let more = try #require(layout.hitTest(.init(x: rect.midX, y: rect.midY)))
             #expect(more.action == token.runs.first?.action)
             #expect(more.position.origin == .token)
-            #expect(layout.rects(for: 12..<14).isEmpty)
+            #expect(layout.rects(forUTF16Range: 12..<14).isEmpty)
         }
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func graphemeBoundariesAndMeasurement(engine: TextLayoutEngine) {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func graphemeBoundariesAndMeasurement(engine: PoText.LayoutEngine) {
         let text = PoText(String(repeating: "中文🇨🇳e\u{301}👨‍👩‍👦♥️אבג", count: 12))
-        let boundaries = Set(text.string.indices.map { $0.utf16Offset(in: text.string) } + [text.length])
+        let boundaries = Set(text.string.indices.map { $0.utf16Offset(in: text.string) } + [text.utf16Count])
         for width in stride(from: 4, to: 202, by: 11) {
-            for mode in [TextContainer.Truncation.head(), .middle(), .tail()] {
-                let container = TextContainer(width: CGFloat(width), lineLimit: 2, truncation: mode)
+            for mode in [PoText.Container.Truncation.head(), .middle(), .tail()] {
+                let container = PoText.Container(width: CGFloat(width), lineLimit: 2, truncation: mode)
                 let layout = engine.layout(text, in: container)
                 #expect(layout.size == engine.measure(text, in: container))
                 for segment in layout.indexMap.segments where segment.start.origin == .source {
@@ -97,8 +97,8 @@ import UIKit
         ])
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func repeatedAttachmentPlacement(engine: TextLayoutEngine) throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func repeatedAttachmentPlacement(engine: PoText.LayoutEngine) throws {
         let item = PoText.attachment(size: CGSize(width: 52, height: 32)) { UIView() }
         let layout = engine.layout(PoText { "A"; item; item; "Z" }, in: .init(width: 210))
         let a = try #require(layout.attachments.first)
@@ -110,20 +110,20 @@ import UIKit
         #expect(a.position != b.position)
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func RTLHitTesting(engine: TextLayoutEngine) throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func RTLHitTesting(engine: PoText.LayoutEngine) throws {
         let text = PoText("مرحبا بالعالم").onTap {}
         let layout = engine.layout(text, in: .init(width: 240))
-        let rect = try #require(layout.rects(for: 0..<1).first)
+        let rect = try #require(layout.rects(forUTF16Range: 0..<1).first)
         #expect(rect.midX > 200)
         #expect(layout.hitTest(CGPoint(x: rect.midX, y: rect.midY))?.position.offset == 0)
         #expect(layout.hitTest(CGPoint(x: 1, y: rect.midY)) == nil)
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func oversizeAttachmentDoesNotEscapeContainer(engine: TextLayoutEngine) {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func oversizeAttachmentDoesNotEscapeContainer(engine: PoText.LayoutEngine) {
         let control = PoText.attachment(size: CGSize(width: 100, height: 24)) { UIView() }
-        for mode in [TextContainer.Truncation.clip, .tail(), .middle(), .head()] {
+        for mode in [PoText.Container.Truncation.clip, .tail(), .middle(), .head()] {
             let layout = engine.layout(control, in: .init(width: 40, truncation: mode))
             #expect(layout.isTruncated)
             #expect(layout.attachments.isEmpty)
@@ -131,8 +131,8 @@ import UIKit
         }
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func wideTokenClipsOnlyAtCharacterBoundaries(engine: TextLayoutEngine) {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func wideTokenClipsOnlyAtCharacterBoundaries(engine: PoText.LayoutEngine) {
         let text = PoText("ABCDEFGH")
         let token = PoText("👨‍👩‍👦more").onTap {}
         let layout = engine.layout(text, in: .init(width: 30, lineLimit: 1, truncation: .tail(token)))
@@ -140,10 +140,10 @@ import UIKit
         #expect(layout.indexMap.segments.allSatisfy { $0.start.origin == .token })
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func lineBreaksInsetsAndExclusions(engine: TextLayoutEngine) throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func lineBreaksInsetsAndExclusions(engine: PoText.LayoutEngine) throws {
         let text = PoText("first\nsecond").lineSpacing(8)
-        let container = TextContainer(width: 150, insets: .init(top: 2, left: 5, bottom: 5, right: 2),
+        let container = PoText.Container(width: 150, insets: .init(top: 2, left: 5, bottom: 5, right: 2),
                                       exclusions: [CGRect(x: 0, y: 0, width: 42, height: 15)])
         let layout = engine.layout(text, in: container)
         let first = try #require(layout.lines.first)
@@ -157,18 +157,18 @@ import UIKit
         #expect(engine.measure(text, in: container) == layout.size)
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func dynamicFontResolvesAtLayoutTime(engine: TextLayoutEngine) {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func dynamicFontResolvesAtLayoutTime(engine: PoText.LayoutEngine) {
         let text = PoText("Read").font(.body)
-        let container = TextContainer(width: 300)
-        let small = TextEnvironment(traits: .init(preferredContentSizeCategory: .small))
-        let large = TextEnvironment(traits: .init(preferredContentSizeCategory: .accessibilityExtraLarge))
+        let container = PoText.Container(width: 300)
+        let small = PoText.Environment(traits: .init(preferredContentSizeCategory: .small))
+        let large = PoText.Environment(traits: .init(preferredContentSizeCategory: .accessibilityExtraLarge))
         #expect(engine.measure(text, in: container, environment: small).height <
                 engine.measure(text, in: container, environment: large).height)
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func drawnPixelsMatchHitRegionsAcrossLines(engine: TextLayoutEngine) throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func drawnPixelsMatchHitRegionsAcrossLines(engine: PoText.LayoutEngine) throws {
         let text = PoText {
             PoText("ABC").onTap {}
             "\n"
@@ -176,7 +176,7 @@ import UIKit
             "\n"
             PoText("👨‍👩‍👦").onTap {}
         }.alignment(.center)
-        let container = TextContainer(width: 240, insets: .init(top: 7, left: 10, bottom: 0, right: 4))
+        let container = PoText.Container(width: 240, insets: .init(top: 7, left: 10, bottom: 0, right: 4))
         let layout = engine.layout(text, in: container, environment: .init(scale: 1))
         #expect(layout.lines.count == 3)
         let canvas = try #require(CGContext(data: nil, width: 240, height: 150, bitsPerComponent: 8,
@@ -184,10 +184,10 @@ import UIKit
                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         canvas.translateBy(x: 0, y: 150)
         canvas.scaleBy(x: 1, y: -1)
-        TextRenderer().draw(layout, in: canvas)
+        PoText.Renderer().draw(layout, in: canvas)
         let pixels = try #require(canvas.data).assumingMemoryBound(to: UInt8.self)
         for run in text.runs where run.action != nil {
-            let rect = try #require(layout.rects(for: run.range).first)
+            let rect = try #require(layout.rects(forUTF16Range: run.utf16Range).first)
             #expect(layout.hitTest(CGPoint(x: rect.midX, y: rect.midY))?.action == run.action)
             var count = 0
             for y in Int(rect.minY)..<Int(rect.maxY) where (0..<150).contains(y) {
@@ -195,12 +195,12 @@ import UIKit
                     if pixels[y * 960 + x * 4 + 3] > 0 { count += 1 }
                 }
             }
-            #expect(count > 20, "Expected ink inside \(run.range) at \(rect)")
+            #expect(count > 20, "Expected ink inside \(run.utf16Range) at \(rect)")
         }
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func attachmentInTruncationToken(engine: TextLayoutEngine) throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func attachmentInTruncationToken(engine: PoText.LayoutEngine) throws {
         let token = PoText {
             "…"
             PoText.attachment(size: CGSize(width: 32, height: 24)) { UIView() }.onTap {}
@@ -214,11 +214,11 @@ import UIKit
         #expect(layout.hitTest(CGPoint(x: item.rect.midX, y: item.rect.midY))?.action == token.runs.last?.action)
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func tokenMayForceAnEarlierBreak(engine: TextLayoutEngine) {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func tokenMayForceAnEarlierBreak(engine: PoText.LayoutEngine) {
         let text = PoText(String(repeating: "0123456789", count: 10)).font(.system(size: 14))
         let token = PoText("more").font(.bold(size: 26))
-        let c = TextContainer(width: 145, height: 39, truncation: .tail(token))
+        let c = PoText.Container(width: 145, height: 39, truncation: .tail(token))
         let layout = engine.layout(text, in: c)
         #expect(layout.lines.count == 1)
         #expect(layout.size.height <= c.height)

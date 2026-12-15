@@ -42,7 +42,7 @@ class ForegroundBorderViewController: ExampleBaseViewController {
     }
 
     private func makeText() -> PoText {
-        let examples: [(text: String, lineStyle: TextLineStyle, lineWidth: CGFloat, color: UIColor)] = [
+        let examples: [(text: String, lineStyle: PoText.LineStyle, lineWidth: CGFloat, color: UIColor)] = [
             ("Single", .single, 2, UIColor(hex: "#fa3f39")),
             ("Double", .double, 1, UIColor(hex: "#f48f25")),
             ("Single&PatterDot", [.single, .patternDot], 3, UIColor(hex: "#f1c02c")),
@@ -56,7 +56,7 @@ class ForegroundBorderViewController: ExampleBaseViewController {
             for (index, example) in examples.enumerated() {
                 PoText(example.text)
                     .foregroundColor(example.color)
-                    .textBorder(TextBorder(lineStyle: example.lineStyle,
+                    .textBorder(PoText.Border(lineStyle: example.lineStyle,
                                            lineWidth: example.lineWidth,
                                            strokeColor: example.color,
                                            cornerRadius: 10,

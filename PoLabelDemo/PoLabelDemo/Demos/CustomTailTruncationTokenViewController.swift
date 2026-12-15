@@ -26,7 +26,7 @@ class CustomTailTruncationTokenViewController: ExampleBaseViewController {
             PoText("more").foregroundColor(.systemBlue)
                 .onTap { $0.label.lineLimit = nil }
         }
-        let examples: [(String, TextContainer.Truncation)] = [
+        let examples: [(String, PoText.Container.Truncation)] = [
             ("Head", .head()), ("Tail", .tail()), ("Middle", .middle()), ("Custom tail", .tail(more))
         ]
         let text = PoText("START0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZEND").font(.system(size: 20))

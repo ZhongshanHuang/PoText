@@ -3,8 +3,8 @@ import UIKit
 @testable import PoText
 
 @MainActor @Suite struct LabelOptimizationTests {
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func persistentDefaultsPreserveLocalValues(engine: TextLayoutEngine) async throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func persistentDefaultsPreserveLocalValues(engine: PoText.LayoutEngine) async throws {
         let label = PoLabel("old", engine: engine).font(.system(size: 28)).foregroundColor(.red).alignment(.right)
         label.frame = CGRect(x: 0, y: 0, width: 250, height: 100)
         label.displaysAsynchronously = false
@@ -12,7 +12,7 @@ import UIKit
             "New"
             PoText(" local").foregroundColor(.blue).font(.system(size: 12))
         }
-        let env = TextEnvironment(traits: label.traitCollection)
+        let env = PoText.Environment(traits: label.traitCollection)
         let precomputed = try await text.layout(width: 250, lineLimit: 1, engine: engine, environment: env)
         label.display(precomputed)
         label.layoutIfNeeded()
@@ -38,8 +38,8 @@ import UIKit
     @Test func largeCanvasTilesAndRestoresBitmap() throws {
         let label = PoLabel(PoText("Test").foregroundColor(.black).onTap {}).verticalAlignment(.bottom)
         label.displaysAsynchronously = false
-        let scale = TextEnvironment(traits: label.traitCollection).scale
-        let height = ceil(CGFloat(TextRenderer.maxPixels) / (390 * scale * scale)) + 1
+        let scale = PoText.Environment(traits: label.traitCollection).scale
+        let height = ceil(CGFloat(PoText.Renderer.maxPixels) / (390 * scale * scale)) + 1
         label.frame = CGRect(x: 0, y: 0, width: 390, height: height)
         label.layoutIfNeeded()
         let snapshot = try #require(label.snapshot)

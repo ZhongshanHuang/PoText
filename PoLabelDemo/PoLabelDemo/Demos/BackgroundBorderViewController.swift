@@ -61,7 +61,7 @@ class BackgroundBorderViewController: ExampleBaseViewController {
                 PoText(tag)
                     .font(font)
                     .foregroundColor(.white)
-                    .textBorder(TextBorder(lineStyle: .single, 
+                    .textBorder(PoText.Border(lineStyle: .single,
                                            lineWidth: 1,
                                            strokeColor: tagStrokeColors[idx],
                                            lineJoin: .bevel,

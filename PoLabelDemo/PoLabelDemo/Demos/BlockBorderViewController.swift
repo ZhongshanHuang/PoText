@@ -41,7 +41,7 @@ class BlockBorderViewController: ExampleBaseViewController {
             "Here is some code:\n\n\t"
 
             PoText("if(a){\n\t\tif(b){\n\t\t\tif(c){\n\t\t\t\tprintf(\"haha\");\n\t\t\t}\n\t\t}\n\t}\n")
-                .textBlockBorder(TextBorder(fillColor: UIColor(white: 0.82, alpha: 0.13),
+                .textBlockBorder(PoText.Border(fillColor: UIColor(white: 0.82, alpha: 0.13),
                                             cornerRadius: 2,
                                             insets: UIEdgeInsets(top: -1, left: 0, bottom: -1, right: 0)))
         }

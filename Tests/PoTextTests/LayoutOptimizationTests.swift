@@ -3,10 +3,10 @@ import UIKit
 @testable import PoText
 
 @Suite struct LayoutOptimizationTests {
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func exclusionKeepsTheSameBreaksAsANarrowColumn(engine: TextLayoutEngine) {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func exclusionKeepsTheSameBreaksAsANarrowColumn(engine: PoText.LayoutEngine) {
         let text = PoText(String(repeating: "PoText lays out attributed text with UIKit and attachments. ", count: 160))
-        let container = TextContainer(width: 240, height: 880, truncation: .clip,
+        let container = PoText.Container(width: 240, height: 880, truncation: .clip,
                                       exclusions: [CGRect(x: 0, y: 0, width: 40, height: 880)])
         let reference = engine.layout(text, in: .init(width: 200, height: 880, truncation: .clip))
         let actual = engine.layout(text, in: container)
@@ -30,13 +30,13 @@ import UIKit
         #endif
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func tallTokenRechecksExclusions(engine: TextLayoutEngine) throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func tallTokenRechecksExclusions(engine: PoText.LayoutEngine) throws {
         let token = PoText.attachment(size: CGSize(width: 40, height: 55)) { UIView() }
         let text = PoText(String(repeating: "PoText test ", count: 50))
         for width: CGFloat in [65, 160] {
             let hole = CGRect(x: 0, y: 29, width: width, height: 50)
-            let c = TextContainer(width: 160, lineLimit: 1, truncation: .tail(token), exclusions: [hole])
+            let c = PoText.Container(width: 160, lineLimit: 1, truncation: .tail(token), exclusions: [hole])
             let layout = engine.layout(text, in: c)
             let item = try #require(layout.attachments.first)
             let line = try #require(layout.lines.first)
@@ -49,8 +49,8 @@ import UIKit
         }
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func variableHeightAndChangingWidths(engine: TextLayoutEngine) throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func variableHeightAndChangingWidths(engine: PoText.LayoutEngine) throws {
         let text = PoText {
             "first\n"
             PoText("tall").font(.system(size: 35))
@@ -59,7 +59,7 @@ import UIKit
         }
         let holes = [CGRect(x: 0, y: 0, width: 35, height: 36),
                      CGRect(x: 145, y: 48, width: 55, height: 62)]
-        let c = TextContainer(width: 200, exclusions: holes)
+        let c = PoText.Container(width: 200, exclusions: holes)
         let layout = engine.layout(text, in: c)
         #expect(layout.displayedString == text.string)
         #expect(layout.lines.last?.rect.minX == 0)
@@ -69,10 +69,10 @@ import UIKit
         #expect(layout.size == engine.measure(text, in: c))
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func unboundedAlignmentAndStringIndices(engine: TextLayoutEngine) async throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func unboundedAlignmentAndStringIndices(engine: PoText.LayoutEngine) async throws {
         let text = PoText("👩🏽‍💻 test\nHi").alignment(.right)
-        let c = TextContainer(width: .infinity, insets: .init(top: 0, left: 7, bottom: 0, right: 9))
+        let c = PoText.Container(width: .infinity, insets: .init(top: 0, left: 7, bottom: 0, right: 9))
         let layout = try await text.layout(in: c, engine: engine, environment: .init(scale: 2))
         let first = try #require(layout.lines.first)
         let last = try #require(layout.lines.last)
@@ -81,13 +81,13 @@ import UIKit
         let range = try #require(text.string.range(of: "Hi"))
         let rects = layout.rects(for: range)
         #expect(!rects.isEmpty)
-        #expect(rects == layout.rects(forUTF16Range: (text.length - 2)..<text.length))
+        #expect(rects == layout.rects(forUTF16Range: (text.utf16Count - 2)..<text.utf16Count))
         let image = try await layout.render()
         #expect(image != nil)
     }
 
-    @Test(arguments: [TextLayoutEngine.coreText, .textKit1])
-    func tileMatchesFullDrawingAcrossLineBoundaries(engine: TextLayoutEngine) throws {
+    @Test(arguments: [PoText.LayoutEngine.coreText, .textKit1])
+    func tileMatchesFullDrawingAcrossLineBoundaries(engine: PoText.LayoutEngine) throws {
         let text = PoText {
             for _ in 0..<30 {
                 "A line of "
@@ -96,9 +96,9 @@ import UIKit
             }
         }.textBlockBorder(.init(fillColor: .yellow, cornerRadius: 6))
         let layout = engine.layout(text, in: .init(width: 160), environment: .init(scale: 1))
-        let renderer = TextRenderer()
-        let tile = TextRenderer.TileMetrics(layout)
-        func pixels(_ metrics: TextRenderer.TileMetrics?) throws -> Data {
+        let renderer = PoText.Renderer()
+        let tile = PoText.Renderer.TileMetrics(layout)
+        func pixels(_ metrics: PoText.Renderer.TileMetrics?) throws -> Data {
             let context = try #require(CGContext(data: nil, width: 160, height: 79, bitsPerComponent: 8,
                                                 bytesPerRow: 640, space: CGColorSpaceCreateDeviceRGB(),
                                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))

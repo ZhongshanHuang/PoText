@@ -6,8 +6,8 @@ import struct TextKitReference.TextContainer
 
 @Suite struct ComparisonTests {
     @Test(arguments: ["Hello", "中文排版", "e\u{301} 🇨🇳", "مرحبا", "mixed 中 ABC"],
-          [TextLayoutEngine.coreText, .textKit1])
-    func singleLineGeometry(_ string: String, engine: TextLayoutEngine) {
+          [PoText.LayoutEngine.coreText, .textKit1])
+    func singleLineGeometry(_ string: String, engine: PoText.LayoutEngine) {
         let source = NSAttributedString(string: string, attributes: [.font: UIFont.systemFont(ofSize: 17)])
         let size = CGSize(width: 320, height: 100)
         let old = TextKitReference.TextLayout(attributedString: source, container: .init(size: size))
@@ -43,7 +43,7 @@ import struct TextKitReference.TextContainer
                 return samples.sorted()[5]
             }
             let baseline = median { TextKitReference.TextLayout(attributedString: value, container: old).numberOfLines }
-            func time(_ engine: TextLayoutEngine) -> Double {
+            func time(_ engine: PoText.LayoutEngine) -> Double {
                 median {
                     engine.layout(text, in: .init(width: size.width, height: size.height,
                                                    lineLimit: middle ? 1 : nil,
