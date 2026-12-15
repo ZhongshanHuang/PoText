@@ -1,9 +1,9 @@
 import UIKit
-import CoreText
 
 /// Only the final line is rebuilt. All offsets in this line are local until
 /// materialization; the source string is never edited.
 struct Truncator {
+    let typesetter: any LineTypesetter
     let source: NSAttributedString
     let start: Int
     let visibleEnd: Int
@@ -11,7 +11,7 @@ struct Truncator {
     let displayStart: Int
 
     struct Result {
-        let line: ShapedLine
+        let line: any ShapedLine
         let string: NSString
         let segments: [TextIndexMap.Segment]
     }
@@ -25,11 +25,11 @@ struct Truncator {
             source.attributedSubstring(from: NSRange(range))
         }
         func measure(_ value: NSAttributedString) -> CGFloat {
-            CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(value), nil, nil, nil))
+            typesetter.measureWidth(value)
         }
         // Boundary arrays are in increasing number of retained graphemes.
-        func fit(_ choices: [Int], _ fits: (Int) -> Bool) -> Int {
-            var low = 0, high = choices.count - 1
+        func fit(_ choices: [Int], from knownFit: Int = 0, _ fits: (Int) -> Bool) -> Int {
+            var low = knownFit, high = choices.count - 1
             while low < high {
                 let mid = (low + high + 1) / 2
                 if fits(choices[mid]) { low = mid } else { high = mid - 1 }
@@ -52,7 +52,7 @@ struct Truncator {
         func candidate(_ left: Int, _ right: Int) -> NSAttributedString {
             let value = NSMutableAttributedString(attributedString: substring(start..<left))
             value.append(marker)
-            value.append(substring(right..<text.length))
+            if right < text.length { value.append(substring(right..<text.length)) }
             return value
         }
 
@@ -78,14 +78,21 @@ struct Truncator {
                 // Grow exponentially to avoid shaping the entire hidden text in
                 // every step of a binary search on a long paragraph.
                 var starts = [text.length]
+                var knownFit = 0
                 while let i = starts.last, i > prefix {
                     let next = text.rangeOfComposedCharacterSequence(at: i - 1).location
                     guard next > prefix, !text.substring(with: NSRange(next..<i)).contains(where: \.isNewline) else { break }
                     starts.append(next)
                     let n = starts.count - 1
-                    if n.nonzeroBitCount == 1, measure(candidate(prefix, next)) > width { break }
+                    if n.nonzeroBitCount == 1 {
+                        if measure(candidate(prefix, next)) > width {
+                            starts.removeLast()
+                            break
+                        }
+                        knownFit = n
+                    }
                 }
-                suffix = fit(starts) { measure(candidate(prefix, $0)) <= width }
+                suffix = fit(starts, from: knownFit) { measure(candidate(prefix, $0)) <= width }
             }
         }
         let final = candidate(prefix, suffix)
@@ -99,7 +106,7 @@ struct Truncator {
         append(prefix - start, .source, start)
         append(tokenEnd, .token, 0)
         append(text.length - suffix, .source, suffix)
-        return Result(line: ShapedLine(CTLineCreateWithAttributedString(final)),
+        return Result(line: typesetter.unwrappedLine(final),
                       string: final.string as NSString, segments: segments)
     }
 }

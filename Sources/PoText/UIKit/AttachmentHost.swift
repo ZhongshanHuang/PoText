@@ -28,27 +28,26 @@ final class AttachmentHost {
     }
 
     private struct Key: Hashable {
-        let id: String
+        let content: PoText.Attachment.Content
         let position: TextPosition
     }
 
-    private var factories: [String: () -> Object] = [:]
     private var mounted: [Key: Object] = [:]
-
-    func register(_ id: String, in parent: UIView, factory: @escaping () -> Object) {
-        for key in mounted.keys.filter({ $0.id == id }) {
-            mounted.removeValue(forKey: key)?.remove(from: parent)
-        }
-        factories[id] = factory
-    }
 
     func update(_ snapshot: DisplaySnapshot?, in parent: UIView) {
         var next = [Key: Object]()
         if let snapshot {
             for placement in snapshot.attachments {
-                guard case .hosted(let id) = placement.attachment.content else { continue }
-                let key = Key(id: id, position: placement.position)
-                guard let object = mounted.removeValue(forKey: key) ?? factories[id]?() else { continue }
+                let key = Key(content: placement.attachment.content, position: placement.position)
+                let object: Object
+                switch key.content {
+                case .view(let factory):
+                    object = mounted.removeValue(forKey: key) ?? .view(factory.make())
+                case .layer(let factory):
+                    object = mounted.removeValue(forKey: key) ?? .layer(factory.make())
+                case .image, .placeholder:
+                    continue
+                }
                 object.place(in: parent, rect: placement.rect.offsetBy(dx: snapshot.origin.x, dy: snapshot.origin.y))
                 next[key] = object
             }

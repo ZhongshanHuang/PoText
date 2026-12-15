@@ -2,11 +2,6 @@ import UIKit
 
 @MainActor
 final class InteractionController {
-    typealias Handler = @MainActor (PoLabel.ActionContext) -> Void
-    var taps: [PoText.Action: Handler] = [:]
-    var longPresses: [PoText.Action: Handler] = [:]
-    var highlightColors: [PoText.Action: UIColor] = [:]
-
     private enum State {
         case idle
         case pressing(TextHit, CGPoint)
@@ -21,7 +16,7 @@ final class InteractionController {
     func begin(_ point: CGPoint, label: PoLabel, snapshot: DisplaySnapshot?) -> Bool {
         cancel()
         guard let snapshot, let hit = snapshot.hitTest(point), let action = hit.action,
-              taps[action] != nil || longPresses[action] != nil else { return false }
+              action.tap != nil || action.longPress != nil || (action.link != nil && label.onOpenURL != nil) else { return false }
         self.label = label
         state = .pressing(hit, point)
         let path = CGMutablePath()
@@ -30,10 +25,10 @@ final class InteractionController {
                                 cornerWidth: 3, cornerHeight: 3)
         }
         highlight.path = path
-        highlight.fillColor = (highlightColors[action] ?? UIColor.label.withAlphaComponent(0.14)).cgColor
+        highlight.fillColor = (action.highlight ?? UIColor.label.withAlphaComponent(0.14)).cgColor
         label.layer.addSublayer(highlight)
 
-        if longPresses[action] != nil {
+        if action.longPress != nil {
             timer = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 guard !Task.isCancelled else { return }
@@ -49,9 +44,9 @@ final class InteractionController {
     }
 
     func fireLongPress() {
-        guard let context = activeContext, let action = context.hit.action else { return }
+        guard let context = activeContext, let handler = context.hit.action?.longPress else { return }
         state = .consumed
-        longPresses[action]?(context)
+        handler.perform(context)
     }
 
     func move(_ point: CGPoint) {
@@ -60,12 +55,12 @@ final class InteractionController {
     }
 
     func end() {
-        guard let context = activeContext, let action = context.hit.action else {
+        guard let context = activeContext else {
             cancel()
             return
         }
         cancel()
-        taps[action]?(context)
+        context.activate()
     }
 
     func cancel() {
@@ -73,5 +68,19 @@ final class InteractionController {
         timer = nil
         highlight.removeFromSuperlayer()
         state = .idle
+    }
+}
+
+extension PoLabel.ActionContext {
+    @MainActor @discardableResult
+    func activate() -> Bool {
+        if let tap = hit.action?.tap {
+            tap.perform(self)
+        } else if let url = hit.action?.link, let open = label.onOpenURL {
+            open(url)
+        } else {
+            return false
+        }
+        return true
     }
 }

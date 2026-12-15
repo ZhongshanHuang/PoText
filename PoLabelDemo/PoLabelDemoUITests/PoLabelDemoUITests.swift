@@ -49,6 +49,8 @@ final class PoLabelDemoUITests: XCTestCase {
         let before = toggle.value as? String
         toggle.tap()
         XCTAssertNotEqual(toggle.value as? String, before)
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, before)
     }
 
     func testLaunchPerformance() throws {

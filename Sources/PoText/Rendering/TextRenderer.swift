@@ -6,12 +6,46 @@ public struct TextRenderer: Sendable {
 
     /// Draws in UIKit (top-left) coordinates. Lines already include container insets.
     public func draw(_ layout: TextLayout, in context: CGContext, at origin: CGPoint = .zero) {
+        draw(layout, in: context, at: origin, tile: nil)
+    }
+
+    /// Compute this once on the layout worker. Include glyph overhang and
+    /// baseline shifts so a tile boundary cannot cut the ink of an adjacent row.
+    struct TileMetrics: Sendable {
+        var padding: CGFloat = 0
+        var hasBorders = false
+
+        init(_ layout: TextLayout) {
+            for line in layout.lines {
+                if Task.isCancelled { return }
+                for fragment in line.fragments {
+                    guard let paint = layout.run(at: fragment.range.lowerBound)?.style.paint else { continue }
+                    if paint.border != nil || paint.blockBorder != nil { hasBorders = true }
+                    let stroke = abs(paint.strokeWidth ?? 0) * fragment.font.pointSize / 100
+                    let shadow = paint.shadow.map { abs($0.offset.height) + 4 * $0.blur } ?? 0
+                    padding = max(padding, line.rect.minY - fragment.rect.minY, fragment.rect.maxY - line.rect.maxY)
+                    for batch in fragment.batches {
+                        let box = CTFontGetBoundingBox(batch.font as CTFont)
+                        let extent = max(batch.font.pointSize, abs(box.minY), abs(box.maxY))
+                        let shift = batch.positions.reduce(CGFloat.zero) { max($0, abs($1.y)) }
+                        padding = max(padding, extent + shift + stroke + shadow)
+                    }
+                }
+            }
+        }
+    }
+
+    func draw(_ layout: TextLayout, in context: CGContext, at origin: CGPoint, tile: TileMetrics?) {
         context.saveGState()
         defer { context.restoreGState() }
         context.translateBy(x: origin.x, y: origin.y)
         layout.environment.traits.performAsCurrent {
-            drawBackgrounds(layout, in: context)
-            for line in layout.lines {
+            // Keep block borders continuous across tiles.
+            if tile?.hasBorders != false { drawBackgrounds(layout, in: context) }
+            let clip = context.boundingBoxOfClipPath
+            let start = tile.map { layout.firstLine(endingAfter: clip.minY - $0.padding) } ?? 0
+            for line in layout.lines[start...] {
+                if let tile, line.rect.minY >= clip.maxY + tile.padding { break }
                 if Task.isCancelled { return }
                 for fragment in line.fragments {
                     guard let run = layout.run(at: fragment.range.lowerBound) else { continue }
@@ -22,7 +56,7 @@ public struct TextRenderer: Sendable {
                             UIGraphicsPopContext()
                         }
                     } else {
-                        drawGlyphs(fragment, baseline: line.baseline, paint: run.style.paint, in: context)
+                        drawGlyphs(fragment, line: line, paint: run.style.paint, in: context)
                     }
                 }
             }
@@ -58,7 +92,7 @@ public struct TextRenderer: Sendable {
         }
     }
 
-    private func drawGlyphs(_ fragment: GlyphFragment, baseline: CGFloat, paint: PoText.Paint, in ctx: CGContext) {
+    private func drawGlyphs(_ fragment: GlyphFragment, line: TextLine, paint: PoText.Paint, in ctx: CGContext) {
         ctx.saveGState()
         defer { ctx.restoreGState() }
         if let background = paint.background {
@@ -75,12 +109,14 @@ public struct TextRenderer: Sendable {
             ctx.setStrokeColor((paint.strokeColor ?? foreground).cgColor)
             ctx.setLineWidth(abs(width) * fragment.font.pointSize / 100)
         }
-        let x = fragment.rect.minX - (fragment.positions.first?.x ?? 0)
-        ctx.translateBy(x: x, y: baseline)
+        let x = line.rect.minX
+        ctx.translateBy(x: x, y: line.baseline)
         ctx.scaleBy(x: 1, y: -1)
         ctx.textMatrix = .identity
         let font = fragment.font as CTFont
-        CTFontDrawGlyphs(font, fragment.glyphs, fragment.positions, fragment.glyphs.count, ctx)
+        for batch in fragment.batches {
+            CTFontDrawGlyphs(batch.font as CTFont, batch.glyphs, batch.positions, batch.glyphs.count, ctx)
+        }
         func decorate(_ decoration: PoText.Decoration?, at y: CGFloat) {
             guard let decoration, decoration.style.rawValue != 0 else { return }
             let thickness = max(0.75, CTFontGetUnderlineThickness(font)) * (decoration.style.contains(.thick) ? 2 : 1)
@@ -93,10 +129,16 @@ public struct TextRenderer: Sendable {
         decorate(paint.strikethrough, at: fragment.font.xHeight * 0.5)
     }
 
+    static let maxPixels = 16 * 1024 * 1024
+
+    static func exceedsBitmapLimit(_ size: CGSize, scale: CGFloat) -> Bool {
+        ceil(size.width * scale) * ceil(size.height * scale) > CGFloat(maxPixels)
+    }
+
     func image(_ layout: TextLayout, size: CGSize, origin: CGPoint) -> UIImage? {
         let scale = layout.environment.scale
         guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite,
-              ceil(size.width * scale) * ceil(size.height * scale) <= 16_777_216, !Task.isCancelled else { return nil }
+              !Self.exceedsBitmapLimit(size, scale: scale), !Task.isCancelled else { return nil }
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         format.preferredRange = .standard

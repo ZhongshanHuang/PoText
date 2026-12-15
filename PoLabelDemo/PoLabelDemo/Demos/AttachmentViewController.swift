@@ -16,7 +16,7 @@ class AttachmentViewController: ExampleBaseViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         
-        let toggle = makeSwitch()
+        let switchSize = UISwitch().sizeThatFits(.zero)
         let images = ["001@2x", "022@2x", "019@2x", "056@2x", "085@2x"].compactMap { name -> UIImage? in
             guard let path = Bundle.main.path(forResource: name, ofType: "gif") else { return nil }
             return UIImage(contentsOfFile: path)
@@ -27,24 +27,21 @@ class AttachmentViewController: ExampleBaseViewController {
                 PoText.attachment(icon, alignment: .top)
             }
             "\nThis is UIView attachment:"
-            PoText.attachment(id: "toggle", size: toggle.bounds.size)
+            PoText.attachment(size: switchSize) { UISwitch() }
             "\nThis is Animated Image attachment:"
-            for (index, image) in images.enumerated() {
-                PoText.attachment(id: "gif-\(index)", size: image.size, alignment: .bottom)
+            for image in images {
+                PoText.attachment(size: image.size, alignment: .bottom) { UIImageView(image: image) }
             }
         }
         let more = PoText {
             "… "
-            PoText("more").foregroundColor(.systemBlue).action("expand")
+            PoText("more").foregroundColor(.systemBlue)
+                .onTap { context in
+                    let label = context.label
+                    label.size.height = label.sizeThatFits(label.bounds.size).height
+                }
         }
-        label = PoLabel(text).lineLimit(nil).verticalAlignment(.top).truncation(.tail(more))
-        label.registerAttachment("toggle") { toggle }
-        for (index, image) in images.enumerated() {
-            label.registerAttachment("gif-\(index)") { UIImageView(image: image) }
-        }
-        label.onTap("expand") { context in
-            context.label.size.height = context.label.sizeThatFits(context.label.bounds.size).height
-        }
+        label = PoLabel(text, engine: .textKit1).lineLimit(nil).verticalAlignment(.top).truncation(.tail(more))
         label.size = CGSize(width: 300, height: 260)
         label.center = view.center
         view.addSubview(label)
@@ -68,12 +65,6 @@ class AttachmentViewController: ExampleBaseViewController {
         }
         gesture.delegate = self
         label.addGestureRecognizer(gesture)
-    }
-    
-    private func makeSwitch() -> UISwitch {
-        let switcher = UISwitch()
-        switcher.sizeToFit()
-        return switcher
     }
     
     private func newDotView() -> UIView {

@@ -2,16 +2,25 @@ import UIKit
 
 /// Offsets in runs, hits and source maps always count UTF-16 code units.
 public struct PoText: Sendable, PoTextStyling {
-    public struct Action: Hashable, Sendable, ExpressibleByStringLiteral {
-        public let id: String
-        public init(_ id: String) { self.id = id }
-        public init(stringLiteral value: String) { self.id = value }
-    }
-
     public struct Attachment: Hashable, Sendable {
         public enum Content: Hashable, Sendable {
             case image(UIImage)
-            case hosted(String)
+            case view(Factory<UIView>)
+            case layer(Factory<CALayer>)
+            /// Reserves space without mounting an object, e.g. after a Foundation round trip.
+            case placeholder
+        }
+
+        /// Copies share identity. Each visible occurrence gets its own main-actor object.
+        public final class Factory<Object>: Hashable, Sendable {
+            let make: @MainActor () -> Object
+
+            public init(_ make: @escaping @MainActor () -> Object) {
+                self.make = make
+            }
+
+            public static func == (lhs: Factory, rhs: Factory) -> Bool { lhs === rhs }
+            public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
         }
         public let content: Content
         public let size: CGSize
@@ -75,9 +84,13 @@ public struct PoText: Sendable, PoTextStyling {
 
     public func style(_ style: Style) -> Self { updatingStyle { $0 = $0.overlay(style) } }
 
-    public func action(_ action: Action) -> Self {
+    func updatingAction(_ update: (inout Action) -> Void) -> Self {
         var copy = self
-        for index in copy.runs.indices { copy.runs[index].action = action }
+        for index in copy.runs.indices {
+            var action = copy.runs[index].action ?? Action()
+            update(&action)
+            copy.runs[index].action = action
+        }
         return copy
     }
 
@@ -87,8 +100,16 @@ public struct PoText: Sendable, PoTextStyling {
         return text
     }
 
-    public static func attachment(id: String, size: CGSize, alignment: TextVerticalAlignment = .center) -> Self {
-        attachment(.init(.hosted(id), size: size, alignment: alignment))
+    /// Return a fresh view for each visible occurrence. Layout uses only the supplied size.
+    public static func attachment(size: CGSize, alignment: TextVerticalAlignment = .center,
+                                  view: @escaping @MainActor () -> UIView) -> Self {
+        attachment(.init(.view(.init(view)), size: size, alignment: alignment))
+    }
+
+    /// Return a fresh layer for each visible occurrence.
+    public static func attachment(size: CGSize, alignment: TextVerticalAlignment = .center,
+                                  layer: @escaping @MainActor () -> CALayer) -> Self {
+        attachment(.init(.layer(.init(layer)), size: size, alignment: alignment))
     }
 
     public static func attachment(_ image: UIImage, size: CGSize? = nil, alignment: TextVerticalAlignment = .center) -> Self {
@@ -106,7 +127,7 @@ public struct PoText: Sendable, PoTextStyling {
     }
 
     // Compare exact code units: canonically equivalent strings may have different
-    // UTF-16 cluster boundaries. Changes to action IDs or paint alone are cheap.
+    // UTF-16 cluster boundaries. Changes to handlers or paint alone are cheap.
     func hasSameGeometry(as other: Self) -> Bool {
         string.utf8.elementsEqual(other.string.utf8) && runs.elementsEqual(other.runs) {
             $0.range == $1.range && $0.style.typography == $1.style.typography &&

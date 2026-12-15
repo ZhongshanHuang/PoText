@@ -1,39 +1,4 @@
 import UIKit
-import CoreText
-
-public struct TextContainer: Sendable {
-    public enum Truncation: Sendable {
-        case head(PoText = PoText("…"))
-        case middle(PoText = PoText("…"))
-        case tail(PoText = PoText("…"))
-        case clip
-
-        var token: PoText {
-            switch self {
-            case .head(let t), .middle(let t), .tail(let t): t
-            case .clip: PoText()
-            }
-        }
-    }
-
-    public var width: CGFloat
-    public var height: CGFloat
-    public var lineLimit: Int?
-    public var truncation: Truncation
-    public var insets: UIEdgeInsets
-    /// Rectangles in container coordinates. Each row uses the widest free interval.
-    public var exclusions: [CGRect]
-
-    public init(width: CGFloat, height: CGFloat = .infinity, lineLimit: Int? = nil,
-                truncation: Truncation = .tail(), insets: UIEdgeInsets = .zero, exclusions: [CGRect] = []) {
-        self.width = width
-        self.height = height
-        self.lineLimit = lineLimit
-        self.truncation = truncation
-        self.insets = insets
-        self.exclusions = exclusions
-    }
-}
 
 public struct TextEnvironment: Sendable {
     public let traits: UITraitCollection
@@ -73,10 +38,17 @@ public struct TextLine: Sendable {
     let fragments: [GlyphFragment]
 }
 
-struct GlyphFragment: Sendable {
+/// Locations are relative to the line origin and use a positive-up baseline.
+/// One logical fragment may require several fallback fonts.
+struct GlyphBatch: Sendable {
     let font: UIFont
     let glyphs: [CGGlyph]
     let positions: [CGPoint]
+}
+
+struct GlyphFragment: Sendable {
+    let font: UIFont
+    let batches: [GlyphBatch]
     let range: Range<Int>
     let rect: CGRect
     let clusters: [Cluster]
@@ -101,6 +73,7 @@ public struct TextHit: Sendable {
 }
 
 public struct TextLayout: Sendable {
+    public let engine: TextLayoutEngine
     public let text: PoText
     public let container: TextContainer
     public let environment: TextEnvironment
@@ -136,35 +109,70 @@ public struct TextLayout: Sendable {
         }
     }
 
+    func firstLine(endingAfter y: CGFloat) -> Int {
+        var low = 0, high = lines.count
+        while low < high {
+            let mid = (low + high) / 2
+            if lines[mid].rect.maxY <= y { low = mid + 1 } else { high = mid }
+        }
+        return low
+    }
+
     public func hitTest(_ point: CGPoint) -> TextHit? {
-        guard point.x >= 0, point.x < container.width, point.y >= 0, point.y < container.height,
-              let line = lines.first(where: { $0.rect.minY <= point.y && point.y < $0.rect.maxY }) else { return nil }
+        guard point.x >= 0, point.x < container.width, point.y >= 0, point.y < container.height else { return nil }
+        let low = firstLine(endingAfter: point.y)
+        guard low < lines.count, lines[low].rect.minY <= point.y else { return nil }
+        let line = lines[low]
         for fragment in line.fragments where fragment.rect.contains(point) {
             guard let cluster = fragment.clusters.first(where: { $0.rect.contains(point) }),
                   let position = indexMap[cluster.range.lowerBound] else { continue }
-            let value = content(position.origin)
-            let index = value.runIndex(at: position.offset)
-            let run = value.runs[index]
-            var start = index, end = index
-            if let action = run.action {
-                while start > 0, value.runs[start - 1].action == action { start -= 1 }
-                while end + 1 < value.runs.count, value.runs[end + 1].action == action { end += 1 }
-            }
-            return TextHit(position: position, action: run.action,
-                           range: value.runs[start].range.lowerBound..<value.runs[end].range.upperBound)
+            return hit(at: position)
         }
         return nil
     }
 
-    /// Returns only visible clusters. A middle truncation can yield two disjoint rects.
+    func hit(at position: TextPosition) -> TextHit {
+        let value = content(position.origin)
+        let index = value.runIndex(at: position.offset)
+        let run = value.runs[index]
+        var start = index, end = index
+        if let action = run.action {
+            while start > 0, value.runs[start - 1].action == action { start -= 1 }
+            while end + 1 < value.runs.count, value.runs[end + 1].action == action { end += 1 }
+        }
+        return TextHit(position: position, action: run.action,
+                       range: value.runs[start].range.lowerBound..<value.runs[end].range.upperBound)
+    }
+
+    /// Use indices from the original text's string.
+    public func rects(for range: Range<String.Index>) -> [CGRect] {
+        let offsets = NSRange(range, in: text.string)
+        return rects(forUTF16Range: offsets.location..<offsets.upperBound)
+    }
+
+    /// UTF-16 offsets relative to the original text or truncation token.
     public func rects(for range: Range<Int>, in origin: TextPosition.Origin = .source) -> [CGRect] {
+        rects(forUTF16Range: range, in: origin)
+    }
+
+    /// Returns only visible clusters. Middle truncation can yield disjoint rects.
+    public func rects(forUTF16Range range: Range<Int>, in origin: TextPosition.Origin = .source) -> [CGRect] {
+        guard !range.isEmpty else { return [] }
+        let visible = indexMap.segments.compactMap { segment -> Range<Int>? in
+            guard segment.start.origin == origin else { return nil }
+            let base = segment.start.offset
+            let overlap = range.clamped(to: base..<(base + segment.display.count))
+            guard !overlap.isEmpty else { return nil }
+            let start = segment.display.lowerBound + (overlap.lowerBound - base)
+            return start..<(start + overlap.count)
+        }
+        guard !visible.isEmpty else { return [] }
         var result = [CGRect]()
-        for line in lines {
+        for line in lines where visible.contains(where: { $0.overlaps(line.displayRange) }) {
             var current = CGRect.null
             for fragment in line.fragments {
                 for cluster in fragment.clusters {
-                    guard let start = indexMap[cluster.range.lowerBound], start.origin == origin,
-                          range.overlaps(start.offset..<(start.offset + cluster.range.count)) else { continue }
+                    guard visible.contains(where: { $0.overlaps(cluster.range) }) else { continue }
                     if !current.isNull && cluster.rect.minX > current.maxX + 0.01 {
                         result.append(current)
                         current = .null
@@ -186,7 +194,7 @@ public struct TextLayout: Sendable {
                 container.truncation.token
             }
         }
-        return TextLayout(text: value, container: container, environment: environment, size: size,
+        return TextLayout(engine: engine, text: value, container: container, environment: environment, size: size,
                           lines: lines, indexMap: indexMap, isTruncated: isTruncated, token: newToken)
     }
 }

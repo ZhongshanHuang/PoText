@@ -5,12 +5,14 @@ import class TextKitReference.TextLayout
 import struct TextKitReference.TextContainer
 
 @Suite struct ComparisonTests {
-    @Test(arguments: ["Hello", "中文排版", "e\u{301} 🇨🇳", "مرحبا", "mixed 中 ABC"])
-    func singleLineGeometry(_ string: String) {
+    @Test(arguments: ["Hello", "中文排版", "e\u{301} 🇨🇳", "مرحبا", "mixed 中 ABC"],
+          [TextLayoutEngine.coreText, .textKit1])
+    func singleLineGeometry(_ string: String, engine: TextLayoutEngine) {
         let source = NSAttributedString(string: string, attributes: [.font: UIFont.systemFont(ofSize: 17)])
         let size = CGSize(width: 320, height: 100)
         let old = TextKitReference.TextLayout(attributedString: source, container: .init(size: size))
-        let new = TextLayoutEngine().layout(PoText(source), in: .init(width: size.width, height: size.height))
+        let new = engine.layout(PoText(source), in: .init(width: size.width, height: size.height))
+        #expect(new.engine == engine)
         #expect(new.lines.count == old.numberOfLines)
         #expect(new.displayedString == old.attributedString.string)
         #expect(abs(new.size.width - old.textBoundingSize.width) <= 2)
@@ -41,12 +43,14 @@ import struct TextKitReference.TextContainer
                 return samples.sorted()[5]
             }
             let baseline = median { TextKitReference.TextLayout(attributedString: value, container: old).numberOfLines }
-            let current = median {
-                TextLayoutEngine().layout(text, in: .init(width: size.width, height: size.height,
-                                                         lineLimit: middle ? 1 : nil,
-                                                         truncation: middle ? .middle() : .tail())).lines.count
+            func time(_ engine: TextLayoutEngine) -> Double {
+                median {
+                    engine.layout(text, in: .init(width: size.width, height: size.height,
+                                                   lineLimit: middle ? 1 : nil,
+                                                   truncation: middle ? .middle() : .tail())).lines.count
+                }
             }
-            print("Layout median (ms), middle=\(middle), TextKit=\(baseline), CoreText=\(current)")
+            print("Layout median (ms), middle=\(middle), reference=\(baseline), CoreText=\(time(.coreText)), TextKit1=\(time(.textKit1))")
         }
     }
     #endif

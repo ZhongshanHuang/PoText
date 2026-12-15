@@ -56,7 +56,7 @@ actor RenderScheduler {
                                                _ work: @Sendable () -> Result) async throws -> Result {
         try Task.checkCancellation()
         let area = ceil(size.width * scale) * ceil(size.height * scale)
-        let cost = area.isFinite ? Int(min(16_777_216, max(0, area))) : 0
+        let cost = area.isFinite ? Int(min(CGFloat(TextRenderer.maxPixels), max(0, area))) : 0
         guard await acquire(cost, visible: visible) else { throw CancellationError() }
         let result = Task.isCancelled ? nil : autoreleasepool(invoking: work)
         await release(cost)
@@ -66,16 +66,27 @@ actor RenderScheduler {
 }
 
 extension PoText {
+    /// Precompute a layout for this value on the shared worker queue.
+    public func layout(width: CGFloat, lineLimit: Int? = nil, engine: TextLayoutEngine = .coreText,
+                       environment: TextEnvironment = .init()) async throws -> TextLayout {
+        try await layout(in: TextContainer(width: width, lineLimit: lineLimit), engine: engine, environment: environment)
+    }
+
+    public func layout(in container: TextContainer, engine: TextLayoutEngine = .coreText,
+                       environment: TextEnvironment = .init()) async throws -> TextLayout {
+        try await RenderScheduler.shared.perform {
+            engine.layoutForWorker(self, in: container, environment: environment)
+        }
+    }
+
     public static func layout(_ text: PoText, width: CGFloat, lineLimit: Int? = nil,
-                              environment: TextEnvironment = .init()) async throws -> TextLayout {
-        try await layout(text, in: TextContainer(width: width, lineLimit: lineLimit), environment: environment)
+                              engine: TextLayoutEngine = .coreText, environment: TextEnvironment = .init()) async throws -> TextLayout {
+        try await text.layout(width: width, lineLimit: lineLimit, engine: engine, environment: environment)
     }
 
     public static func layout(_ text: PoText, in container: TextContainer,
-                              environment: TextEnvironment = .init()) async throws -> TextLayout {
-        try await RenderScheduler.shared.perform {
-            TextLayoutEngine().layoutForWorker(text, in: container, environment: environment)
-        }
+                              engine: TextLayoutEngine = .coreText, environment: TextEnvironment = .init()) async throws -> TextLayout {
+        try await text.layout(in: container, engine: engine, environment: environment)
     }
 }
 

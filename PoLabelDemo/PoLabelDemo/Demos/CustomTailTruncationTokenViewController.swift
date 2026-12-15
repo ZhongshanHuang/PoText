@@ -23,7 +23,8 @@ class CustomTailTruncationTokenViewController: ExampleBaseViewController {
 
         let more = PoText {
             "… "
-            PoText("more").foregroundColor(.systemBlue).action("expand")
+            PoText("more").foregroundColor(.systemBlue)
+                .onTap { $0.label.lineLimit = nil }
         }
         let examples: [(String, TextContainer.Truncation)] = [
             ("Head", .head()), ("Tail", .tail()), ("Middle", .middle()), ("Custom tail", .tail(more))
@@ -41,7 +42,6 @@ class CustomTailTruncationTokenViewController: ExampleBaseViewController {
             label.layer.borderWidth = 0.5
             label.layer.borderColor = UIColor.systemBlue.cgColor
             label.layer.cornerRadius = 6
-            label.onTap("expand") { $0.label.lineLimit = nil }
             stack.addArrangedSubview(label)
         }
     }

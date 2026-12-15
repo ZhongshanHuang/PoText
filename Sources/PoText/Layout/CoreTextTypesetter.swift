@@ -1,61 +1,54 @@
 import CoreText
 import UIKit
 
-/// The delegate owns only scalar metrics. Its lifetime ends with the local typesetter.
-private final class Metrics {
-    let width: CGFloat
-    let ascent: CGFloat
-    let descent: CGFloat
+struct CoreTextTypesetter: LineTypesetter {
+    private let typesetter: CTTypesetter
+    private let string: NSString
 
-    init(_ attachment: PoText.Attachment, font: UIFont) {
-        width = attachment.size.width
-        let height = attachment.size.height
-        let top: CGFloat
-        switch attachment.alignment {
-        case .top: top = font.ascender
-        case .center: top = (height + font.ascender + font.descender) / 2
-        case .bottom: top = height + font.descender
-        }
-        ascent = max(0, min(height, top))
-        descent = height - ascent
+    static func prefixLength(for source: NSAttributedString, in container: TextContainer) -> Int? {
+        // For multi-line layouts, copying an attributed prefix can cost more
+        // than letting CTTypesetter break the original string on demand.
+        guard container.lineLimit == 1 else { return nil }
+        return source.layoutPrefixLength(in: container)
     }
 
+    init(source: NSAttributedString, lineLimit: Int?) {
+        typesetter = CTTypesetterCreateWithAttributedString(source)
+        string = source.string as NSString
+    }
+
+    static func addAttachment(_ metrics: AttachmentMetrics, to attributes: inout [NSAttributedString.Key: Any]) {
+        attributes[.init(kCTRunDelegateAttributeName as String)] = metrics.delegate()
+    }
+
+    func line(at start: Int, width: CGFloat) -> any ShapedLine {
+        let count = CTTypesetterSuggestLineBreak(typesetter, start, width)
+        let length = count > 0 ? count : string.rangeOfComposedCharacterSequence(at: start).length
+        return CoreTextLine(CTTypesetterCreateLine(typesetter, CFRange(location: start, length: length)))
+    }
+
+    func unwrappedLine(_ value: NSAttributedString) -> any ShapedLine {
+        CoreTextLine(CTLineCreateWithAttributedString(value))
+    }
+
+    func measureWidth(_ value: NSAttributedString) -> CGFloat {
+        CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(value), nil, nil, nil))
+    }
+}
+
+private extension AttachmentMetrics {
     func delegate() -> CTRunDelegate {
         var callbacks = CTRunDelegateCallbacks(
             version: kCTRunDelegateCurrentVersion,
-            dealloc: { Unmanaged<Metrics>.fromOpaque($0).release() },
-            getAscent: { Unmanaged<Metrics>.fromOpaque($0).takeUnretainedValue().ascent },
-            getDescent: { Unmanaged<Metrics>.fromOpaque($0).takeUnretainedValue().descent },
-            getWidth: { Unmanaged<Metrics>.fromOpaque($0).takeUnretainedValue().width })
+            dealloc: { Unmanaged<AttachmentMetrics>.fromOpaque($0).release() },
+            getAscent: { Unmanaged<AttachmentMetrics>.fromOpaque($0).takeUnretainedValue().ascent },
+            getDescent: { Unmanaged<AttachmentMetrics>.fromOpaque($0).takeUnretainedValue().descent },
+            getWidth: { Unmanaged<AttachmentMetrics>.fromOpaque($0).takeUnretainedValue().width })
         return CTRunDelegateCreate(&callbacks, Unmanaged.passRetained(self).toOpaque())!
     }
 }
 
-extension PoText {
-    func typesettingString(_ environment: TextEnvironment) -> NSAttributedString {
-        let result = NSMutableAttributedString(string: string)
-        for (index, run) in runs.enumerated() {
-            let type = run.style.typography
-            let font = (type.font ?? .system(size: 17)).resolve(in: environment.traits)
-            // Keep paint and action boundaries even when adjacent fonts match.
-            var attrs: [NSAttributedString.Key: Any] = [.font: font, .init("PoText.Run"): index]
-            attrs[.kern] = type.kern
-            attrs[.baselineOffset] = type.baselineOffset
-            if let direction = run.style.paragraph.writingDirection {
-                let p = NSMutableParagraphStyle()
-                p.baseWritingDirection = direction
-                attrs[.paragraphStyle] = p
-            }
-            if let attachment = run.attachment {
-                attrs[.init(kCTRunDelegateAttributeName as String)] = Metrics(attachment, font: font).delegate()
-            }
-            result.setAttributes(attrs, range: NSRange(run.range))
-        }
-        return result
-    }
-}
-
-struct ShapedLine {
+private struct CoreTextLine: ShapedLine {
     let line: CTLine
     let width: CGFloat
     let ascent: CGFloat
@@ -131,7 +124,8 @@ struct ShapedLine {
                     clusters.append(.init(range: logical, rect: box))
                 }
             }
-            return GlyphFragment(font: font, glyphs: glyphs, positions: positions,
+            let batch = GlyphBatch(font: font, glyphs: glyphs, positions: positions)
+            return GlyphFragment(font: font, batches: [batch],
                                  range: (range.location + delta)..<(end + delta), rect: bounds, clusters: clusters)
         }
     }

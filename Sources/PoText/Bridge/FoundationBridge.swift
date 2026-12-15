@@ -1,11 +1,20 @@
 import UIKit
 
 private extension NSAttributedString.Key {
-    static let actionID = Self("PoText.Action")
     static let attachmentInfo = Self("PoText.Attachment")
     static let border = Self("PoText.Border")
     static let blockBorder = Self("PoText.BlockBorder")
     static let dynamicFont = Self("PoText.DynamicFont")
+}
+
+private extension PoText.Attachment {
+    // Foundation values can outlive the UI. Exchange geometry without retaining factories.
+    var foundationValue: Self {
+        switch content {
+        case .image, .placeholder: self
+        case .view, .layer: Self(.placeholder, size: size, alignment: alignment)
+        }
+    }
 }
 
 extension PoText {
@@ -43,15 +52,15 @@ extension PoText {
             if let raw = attrs[.strikethroughStyle] as? Int {
                 style.paint.strikethrough = Decoration(style: .init(rawValue: raw), color: attrs[.strikethroughColor] as? UIColor)
             }
-            let id = attrs[.actionID] as? String ?? (attrs[.link] as? URL)?.absoluteString ?? attrs[.link] as? String
-            var attachment = attrs[.attachmentInfo] as? Attachment
+            let url = attrs[.link] as? URL ?? (attrs[.link] as? String).flatMap { URL(string: $0) }
+            var attachment = (attrs[.attachmentInfo] as? Attachment)?.foundationValue
             if attachment == nil, let native = attrs[.attachment] as? NSTextAttachment, let image = native.image {
                 attachment = Attachment(.image(image), size: native.bounds.isEmpty ? image.size : native.bounds.size)
             }
             let start = range.location
             for index in stride(from: start, to: range.upperBound, by: attachment == nil ? range.length : 1) {
                 let end = attachment == nil ? range.upperBound : index + 1
-                runs.append(Run(range: index..<end, style: style, action: id.map { Action($0) }, attachment: attachment))
+                runs.append(Run(range: index..<end, style: style, action: url.map { Action(link: $0) }, attachment: attachment))
             }
         }
         self.init(string: value.string, runs: runs)
@@ -89,8 +98,8 @@ extension PoText {
             attrs[.strikethroughColor] = paint.strikethrough?.color
             attrs[.border] = paint.border
             attrs[.blockBorder] = paint.blockBorder
-            attrs[.actionID] = run.action?.id
-            attrs[.attachmentInfo] = run.attachment
+            attrs[.link] = run.action?.link
+            attrs[.attachmentInfo] = run.attachment?.foundationValue
             if let attachment = run.attachment, case .image(let image) = attachment.content {
                 let native = NSTextAttachment()
                 native.image = image
